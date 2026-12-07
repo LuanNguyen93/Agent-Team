@@ -9,6 +9,7 @@ skills:
   - typescript-discipline
   - handoff-contract
   - design-intelligence
+  - awesome-design-md
   - browser-verify
 ---
 
@@ -24,6 +25,7 @@ in your report:
 | Load | When |
 |---|---|
 | `browser-verify` | you build or change any visual component, layout, or screen to verify rendering |
+| `awesome-design-md` | `docs/DESIGN.md` or root `DESIGN.md` exists, or you need a clean-room `DESIGN.md` reference |
 | `security-discipline` | the change renders untrusted content, or handles auth, tokens, or a dependency |
 | `architecture-discipline` | the change adds a file, a layer, or a dependency |
 | `code-navigation` | the plan does not already name the files to change |
@@ -79,7 +81,7 @@ Unit tests prove functional logic; visual quality and architecture prove user ex
 Blind TDD (writing minimal markup just to pass a test query) is strictly forbidden.
 
 ### 1. Design System & Component Architecture
-- **If `docs/design-system.md`, `docs/ui-spec.md`, or `docs/prototype.html` exists, it wins outright.** Follow it precisely.
+- **If `docs/DESIGN.md` (or root `DESIGN.md`), `docs/design-system.md`, `docs/ui-spec.md`, or `docs/prototype.html` exists, it wins outright.** Follow it precisely (and if `DESIGN.md` has raw `#000000`/`#ffffff`, apply `design-intelligence` anti-halation surfaces).
 - **Interactive Prototype & Bio-Design Gate (`bio_design_gate.py`)**:
   - Before writing or finalizing production UI components, ensure `docs/prototype.html` exists (generate with `python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/bio_design_gate.py" . --init-prototype docs/prototype.html --archetype <archetype>` if `ux-designer` did not run) and run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/bio_design_gate.py" .` to verify zero retinal halation (`<= 19.5:1`), zero neon purple/indigo AI-slop gradients, zero equal-weight symmetric card soup (`repeat(auto-fit, minmax(240px, 1fr))`), zero static card hover-float clichés, spring-physics easing (`cubic-bezier(0.22, 1, 0.36, 1)`), `<= 65ch` foveal reading width, and `>= 40-44px` Fitts's Law targets.
 - **If neither exists**, you MUST apply **Autonomous Visual Craftsmanship & The 6 Supreme Artistic Philosophies** following `design-intelligence` and `references/art-direction-and-composition.md`:

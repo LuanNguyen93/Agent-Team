@@ -23,12 +23,14 @@ hierarchy, and the user has to do the sorting.
 
 ### 2. Pick a style direction, once
 Choose one and commit. Mixing directions is what makes a UI feel unresolved.
-See `references/styles.md` and `references/art-direction-and-composition.md` for the 5 bespoke Art Direction Archetypes (`swiss-editorial`, `monolithic-precision`, `rams-industrial`, `shibui-organic`, `kinetic-atelier`) and when each fits.
+See `references/styles.md` and `references/art-direction-and-composition.md` for the 5 bespoke Art Direction Archetypes (`swiss-editorial`, `monolithic-precision`, `rams-industrial`, `shibui-organic`, `kinetic-atelier`) and when each fits. For clean-room structural inspiration from 134 real-world systems (never copied verbatim), consult `awesome-design-md` (`design_md.py search/show/init`) and capture the concise LLM-readable design contract in `docs/DESIGN.md`.
 
 ### 3. Build the token set before any component
 Colour, type scale, spacing scale, radius, shadow, border. Components consume
 semantic tokens; they never hardcode raw hex values or arbitrary pixel values.
-This is what makes a system feel like one cohesive product.
+This is what makes a system feel like one cohesive product. If `docs/DESIGN.md`
+is authored, keep its color tokens aligned with `docs/tokens.json` and free of
+`#000000`/`#ffffff` halation.
 
 - Colour: Semantic hierarchy (`primary`, `primary-foreground`, `surface`, `muted`, `muted-foreground`, `accent`, `destructive`, `border`, `ring`) in `references/palettes.md`
 - Type: `references/typography.md`

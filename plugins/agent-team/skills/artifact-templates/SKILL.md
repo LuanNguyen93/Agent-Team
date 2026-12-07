@@ -28,6 +28,7 @@ Full templates live alongside this skill. Read the one you need:
 - `references/architecture.md` — technical design (architect → planner)
 - `references/adr.md` — architecture decision record
 - `references/story.md` — user story with acceptance criteria (PM → planner)
+- `docs/DESIGN.md` — optional clean-room LLM-readable visual contract (`ux-designer` → `frontend-implementer`, scaffolded/audited via `awesome-design-md`'s `design_md.py`)
 - `docs/prototype.html` — self-contained clickable bio-adaptive HTML prototype (`ux-designer` → human visual review & `frontend-implementer`, generated and audited via `bio_design_gate.py`)
 
 ## Rules that apply to all of them
@@ -62,6 +63,7 @@ docs/
 ├── prd.md            # ONE canonical active PRD (SSOT)
 ├── architecture.md   # ONE canonical active architecture doc (SSOT)
 ├── tokens.json       # machine-readable design tokens checked by contrast.py
+├── DESIGN.md         # optional: clean-room LLM-readable visual contract (awesome-design-md)
 ├── design-system.md  # ONE canonical active design system (SSOT)
 ├── ui-spec.md        # ONE canonical active UI spec (SSOT)
 ├── brand.json        # optional: competitor names/domains/hex colours for sweep.py

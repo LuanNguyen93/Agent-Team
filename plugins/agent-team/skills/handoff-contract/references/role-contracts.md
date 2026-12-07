@@ -41,8 +41,10 @@ is written. Planner cites real paths, and cannot tell yours apart otherwise.
 
 ```
 Style direction and why:
-Tokens:                colour by role, type, spacing, radius
-Screens:               each in loading / empty / error / populated
+DESIGN.md:             path (docs/DESIGN.md, optional/when produced) & audit status
+Tokens:                colour by role, type, spacing, radius (docs/tokens.json)
+Prototype:             docs/prototype.html (bio_design_gate.py result)
+Screens:               each in loading / empty / error / populated (docs/ui-spec.md)
 Conflicts:             where the existing codebase disagrees with this system
 ```
 
