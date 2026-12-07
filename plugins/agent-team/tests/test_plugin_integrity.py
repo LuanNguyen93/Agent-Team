@@ -213,6 +213,25 @@ class PluginIntegrity(unittest.TestCase):
             self.assertIn("design-intelligence", fm, agent_fn)
             self.assertIn("bio_design_gate.py", a_text, agent_fn)
 
+    def test_package_8_awesome_design_md_wired(self):
+        for rel in (
+            ("skills", "awesome-design-md", "SKILL.md"),
+            ("skills", "awesome-design-md", "LICENSE"),
+            ("skills", "awesome-design-md", "references", "catalog.md"),
+            ("skills", "awesome-design-md", "scripts", "design_md.py"),
+        ):
+            self.assertTrue(os.path.isfile(os.path.join(ROOT, *rel)), "/".join(rel))
+        design_md_dir = os.path.join(ROOT, "skills", "awesome-design-md", "references", "design-md")
+        self.assertTrue(os.path.isdir(design_md_dir))
+        brands = [d for d in os.listdir(design_md_dir) if os.path.isdir(os.path.join(design_md_dir, d))]
+        self.assertGreaterEqual(len(brands), 134)
+        _, adm_text = frontmatter(os.path.join(ROOT, "skills", "awesome-design-md", "SKILL.md"))
+        self.assertLessEqual(len(adm_text.splitlines()), 200)
+        for agent_fn in ("ux-designer.md", "frontend-implementer.md", "reviewer.md"):
+            fm, a_text = frontmatter(os.path.join(ROOT, "agents", agent_fn))
+            self.assertIn("awesome-design-md", fm, agent_fn)
+            self.assertIn("DESIGN.md", a_text, agent_fn)
+
 
 if __name__ == "__main__":
     unittest.main()

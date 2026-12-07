@@ -109,6 +109,7 @@ def eval_structural_invariants(dataset: dict, verbose: bool = False) -> Tuple[in
         ("Frontend: 5 Bespoke Art Direction Archetypes (Swiss, Monolithic, Rams, Shibui, Kinetic)", r"swiss-editorial.*monolithic-precision.*rams-industrial.*shibui-organic.*kinetic-atelier"),
         ("Frontend: Swiss Asymmetric Focal Split (7:5 / 8:4) & 70% De-Boxification (Ma / Tufte)", r"7fr 5fr.*70% Border-Deletion Rule.*hairline-ledger"),
         ("Frontend: HDR Typography, Optical Gravity Padding & Top Specular Rim", r"Optical Gravity.*--specular-rim.*tabular-nums"),
+        ("Frontend: Awesome DESIGN.md Reference Library & Clean-Room Contract", r"awesome-design-md.*DESIGN\.md"),
     ]
 
     for label, pattern in frontend_checks:
