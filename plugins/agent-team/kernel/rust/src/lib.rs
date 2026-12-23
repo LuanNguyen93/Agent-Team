@@ -16,7 +16,7 @@ pub mod transcript;
 
 use guards::{
     attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    prune, recall, stale, subagent, tier, touched,
+    open_turn, prune, recall, stale, subagent, takeover, tier, told, touched,
 };
 use payload::Payload;
 use state::State;
@@ -51,7 +51,7 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
     let state = state.as_ref();
     let on = Switches::read();
     match event {
-        "PreToolUse" => pre_tool(p, state, on.context_guards, on.brain),
+        "PreToolUse" => pre_tool(p, state, on),
         "PostToolUse" => {
             let mut notes = Vec::new();
             if on.context_guards {
@@ -62,17 +62,25 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
         }
         "PostToolUseFailure" if on.brain => envelope(event, &command_failed(p, state)),
         "UserPromptSubmit" => {
-            let mut notes = Vec::new();
+            // Before the new turn is recorded: telling closes the old one.
+            let mut notes: Vec<String> = taken_over(p, on).into_iter().collect();
             if on.context_guards {
                 notes.extend(budget::check(p, state));
             }
             notes.extend(prompted(p, state, on));
+            if on.handoffs {
+                open_turn::on_prompt(p);
+            }
             plain(&notes)
         }
         "SessionStart" => plain(&session_started(p, state, on)),
         // Never says or blocks anything: it only leaves a record.
         "Stop" if on.handoffs => {
             handoff::on_stop(p);
+            Answer::Silent
+        }
+        "StopFailure" if on.handoffs => {
+            open_turn::on_failure(p);
             Answer::Silent
         }
         _ => Answer::Silent,
@@ -108,7 +116,7 @@ pub(crate) fn prompted(p: &Payload, state: Option<&State>, on: Switches) -> Vec<
 }
 
 pub(crate) fn session_started(p: &Payload, state: Option<&State>, on: Switches) -> Vec<String> {
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = taken_over(p, on).into_iter().collect();
     if on.handoffs {
         notes.extend(handoff_notes::on_start(p, state));
     }
@@ -116,11 +124,16 @@ pub(crate) fn session_started(p: &Payload, state: Option<&State>, on: Switches) 
     notes
 }
 
-fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: bool) -> Answer {
+/// What a session hears when another took over its unfinished work.
+pub(crate) fn taken_over(p: &Payload, on: Switches) -> Option<String> {
+    on.handoffs.then(|| told::check(p)).flatten()
+}
+
+fn pre_tool(p: &Payload, state: Option<&State>, on: Switches) -> Answer {
     let mut blocks: Vec<String> = attribution::check(p).into_iter().collect();
     blocks.extend(prune::check(p));
     let mut nudge = None;
-    if context_guards {
+    if on.context_guards {
         blocks.extend(heavy_load::check(p, state));
         blocks.extend(tier::check(p, state));
         nudge = delegation::count(p, state);
@@ -131,14 +144,15 @@ fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: boo
         return Answer::Block(blocks.join("\n\n") + "\n");
     }
     let mut notes = Vec::new();
-    if context_guards {
+    if on.context_guards {
         notes.extend(nudge.and_then(|n| n.fire()));
         notes.extend(subagent::check(p, state));
     }
-    if brain {
+    if on.brain {
         notes.extend(recall::on_subagent_start(p, state));
     }
     notes.extend(touched::check(p, state));
+    notes.extend(taken_over(p, on));
     envelope("PreToolUse", &notes)
 }
 
@@ -163,9 +177,17 @@ fn envelope(event: &str, notes: &[String]) -> Answer {
     )
 }
 
-/// `handoff [--json]`: what recent sessions on this project did.
-pub fn handoff_command(args: &[String]) -> String {
-    handoff_notes::command(args)
+/// `handoff [--json]`: what recent sessions on this project did. `--open` for
+/// the unfinished ones only, `--take <session>` to claim one. An error is why
+/// a claim was refused.
+pub fn handoff_command(args: &[String]) -> Result<String, String> {
+    if let Some(at) = args.iter().position(|a| a == "--take") {
+        return takeover::take(args.get(at + 1).map_or("", String::as_str));
+    }
+    if args.iter().any(|a| a == "--open") {
+        return Ok(takeover::open(args.iter().any(|a| a == "--json")));
+    }
+    Ok(handoff_notes::command(args))
 }
 
 /// `recall [--json] <words>`: the same lookup for a person, or an agent whose

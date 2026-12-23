@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub mod agy;
+pub mod turns;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -88,6 +89,10 @@ impl Env {
         self.exec(args, "", &[], &self.proj)
     }
 
+    pub fn run_args_env(&self, args: &[&str], env: &[(&str, &str)]) -> Out {
+        self.exec(args, "", env, &self.proj)
+    }
+
     pub fn run_raw(&self, event: &str, stdin: &str, env: &[(&str, &str)], proj: &Path) -> Out {
         self.exec(&[event], stdin, env, proj)
     }
@@ -133,6 +138,10 @@ impl Env {
             "AGENT_TEAM_ALLOW_PRUNE",
             "OBSIDIAN_VAULT_PATH",
             "CLAUDE_PLUGIN_ROOT",
+            // The tests may run inside either tool.
+            "CLAUDE_CODE_ENTRYPOINT",
+            "CLAUDE_CODE_SESSION_ID",
+            "ANTIGRAVITY_CONVERSATION_ID",
         ] {
             cmd.env_remove(name);
         }

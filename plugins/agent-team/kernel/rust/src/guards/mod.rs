@@ -9,12 +9,17 @@ pub mod handoff;
 pub mod handoff_agy;
 pub mod handoff_notes;
 pub mod heavy_load;
+pub mod open_turn;
 pub mod prune;
 pub mod recall;
 pub mod stale;
 pub mod subagent;
+mod taken;
+pub mod takeover;
 pub mod tier;
+pub mod told;
 pub mod touched;
+mod unfinished;
 
 /// Past this many tokens the context is itself the dominant cost of a session.
 pub(crate) fn context_limit() -> u64 {

@@ -1,6 +1,8 @@
 //! `agent-team-hook <EventName>`: payload on stdin, answer on stdout/stderr.
 //! `agent-team-hook recall [--json] <words>` searches the second brain.
-//! `agent-team-hook handoff [--json]` prints what recent sessions did.
+//! `agent-team-hook handoff [--json]` prints what recent sessions did;
+//! `handoff --open [--json]` what they left unfinished, `handoff --take
+//! <session>` claims one, exit 1 when it cannot be.
 //! `agent-team-hook agy <Event>` is Antigravity's form (see `agy`).
 //! Exit 2 blocks the tool call; everything else exits 0 (docs/HARNESS-NOTES.md
 //! sections 1 and 14).
@@ -24,8 +26,15 @@ fn main() -> ExitCode {
     if event == "recall" || event == "handoff" {
         let args: Vec<String> = std::env::args().skip(2).collect();
         let answer = match event.as_str() {
-            "recall" => agent_team_hook::recall_command(&args),
+            "recall" => Ok(agent_team_hook::recall_command(&args)),
             _ => agent_team_hook::handoff_command(&args),
+        };
+        let answer = match answer {
+            Ok(answer) => answer,
+            Err(reason) => {
+                let _ = writeln!(std::io::stderr(), "{reason}");
+                return ExitCode::FAILURE;
+            }
         };
         // Not `print!`, which panics when the reader has gone.
         let _ = std::io::stdout().write_all(answer.as_bytes());

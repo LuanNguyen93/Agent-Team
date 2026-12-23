@@ -2,28 +2,11 @@
 
 mod common;
 
-use common::agy::{CHILD, ROOT};
+use common::agy::{asked, said, step, CHILD, ROOT};
 use common::Env;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
-
-fn step(kind: &str, content: &str) -> Value {
-    json!({"step_index": 0, "source": "MODEL", "type": kind, "status": "DONE",
-        "created_at": "2026-12-01T00:00:00Z", "content": content})
-}
-
-fn asked(text: &str) -> Value {
-    let content = format!(
-        "<USER_REQUEST>\n{text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n\
-         The current local time is noon.\n</ADDITIONAL_METADATA>"
-    );
-    step("USER_INPUT", &content)
-}
-
-fn said(text: &str) -> Value {
-    step("PLANNER_RESPONSE", text)
-}
 
 fn record_path(env: &Env, id: &str) -> PathBuf {
     env.state("handoff").join(format!("{id}.json"))

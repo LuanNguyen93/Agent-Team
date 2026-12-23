@@ -85,10 +85,10 @@ OUT="$(printf '{"conversationId":"c"}' | bash "$BARE/session-routing.sh")"
 case "$OUT" in *"guards are OFF"*) ok "Antigravity is told too" ;; *) nope "Antigravity is told too" "$OUT" ;; esac
 
 # The point of the kernel: one process per event, no node anywhere.
-for event in UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure Stop SessionStart; do
+for event in UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure Stop StopFailure SessionStart; do
   check "$event is registered exactly once" 1 "$(grep -c "hook.sh $event\"" "$ROOT/hooks/hooks.json")"
 done
-check "hooks.json runs only the kernel, session start and the gates" 8 \
+check "hooks.json runs only the kernel, session start and the gates" 9 \
   "$(grep -c '"command": "bash ' "$ROOT/hooks/hooks.json")"
 if grep -v '^ *#' "$HOOK" | grep -Eq '\bnode\b|\$\((cat|uname|dirname|sed)'; then
   nope "hook.sh forks nothing on the hot path" "found a subprocess"

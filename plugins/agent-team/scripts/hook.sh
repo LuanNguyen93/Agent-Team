@@ -4,6 +4,8 @@
 #   bash hook.sh <EventName>   payload on stdin; the kernel's answer passes through
 #   bash hook.sh recall [--json] <words>   search the second brain by hand
 #   bash hook.sh handoff [--json]          what recent sessions on this project did
+#   bash hook.sh handoff --open [--json]   what they were cut off from
+#   bash hook.sh handoff --take <session>  mark that as taken over
 #   bash hook.sh agy <EventName>           the same for Antigravity, which must
 #                              always get one JSON object and exit 0
 #   bash hook.sh --check       exit 0 when the kernel runs here, else 1 + reason
