@@ -245,6 +245,23 @@ class PluginIntegrity(unittest.TestCase):
             _, ref_text = frontmatter(os.path.join(ROOT, *rel))
             self.assertIn("`parallel-work`", ref_text, "/".join(rel))
 
+    def test_scripts_called_without_bash_are_executable(self):
+        # The mode comes from git: a checkout on Windows or /mnt/d hides it.
+        index = subprocess.run(["git", "ls-files", "-s", "scripts"], cwd=ROOT,
+                               capture_output=True, text=True).stdout
+        if not index:
+            self.skipTest("not a git checkout")
+        plain = {line.split("\t")[1] for line in index.splitlines() if line.startswith("100644")}
+        wrong = set()
+        for folder in ("skills", "commands", "agents"):
+            for base, _, names in os.walk(os.path.join(ROOT, folder)):
+                for name in (n for n in names if n.endswith(".md")):
+                    with open(os.path.join(base, name), encoding="utf-8") as fh:
+                        for m in re.finditer(r'(\w+ )?"\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/[\w./-]+\.sh)"', fh.read()):
+                            if m.group(1) not in ("bash ", "sh ") and m.group(2) in plain:
+                                wrong.add((name, m.group(2)))
+        self.assertEqual(wrong, set())
+
 
 if __name__ == "__main__":
     unittest.main()
