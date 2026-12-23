@@ -7,8 +7,8 @@
 # context (context-discipline). Output is one JSON object on stdout.
 #
 # Resolves: the hosting provider from `origin` (github | gitlab | azure |
-# unknown), the base branch (`develop` if it exists on origin, else the remote
-# default from origin/HEAD, else main), the merge-base range, ahead/behind
+# unknown), the base branch ("integrationBranch" in .agent-team.json, else
+# `develop` if it exists on origin, else the remote default, else main), the merge-base range, ahead/behind
 # upstream, issue ids from the branch name, the commits, diffstat, numstat, the
 # diff (capped), and the PR template - repo's own first, then the plugin's
 # fixed template from skills/pr-description.
