@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+pub mod agy;
+
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 pub struct Out {
@@ -90,10 +92,27 @@ impl Env {
         self.exec(&[event], stdin, env, proj)
     }
 
+    /// The way Antigravity runs a hook: from the plugin folder, with the
+    /// project named only in the payload.
+    pub fn agy(&self, event: &str, stdin: &str, env: &[(&str, &str)]) -> Out {
+        let plugin = self.root.join("plugin");
+        fs::create_dir_all(&plugin).unwrap();
+        let mut cmd = self.command(&["agy", event]);
+        cmd.current_dir(plugin).envs(env.iter().copied());
+        finish(cmd, stdin)
+    }
+
     fn exec(&self, args: &[&str], stdin: &str, env: &[(&str, &str)], proj: &Path) -> Out {
+        let mut cmd = self.command(args);
+        cmd.env("CLAUDE_PROJECT_DIR", proj)
+            .envs(env.iter().copied());
+        finish(cmd, stdin)
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_agent-team-hook"));
         cmd.args(args)
-            .env("CLAUDE_PROJECT_DIR", proj)
+            .env_remove("CLAUDE_PROJECT_DIR")
             .env("HOME", self.root.join("home"))
             .env("USERPROFILE", self.root.join("home"))
             .env_remove("CLAUDE_CONFIG_DIR")
@@ -117,16 +136,19 @@ impl Env {
         ] {
             cmd.env_remove(name);
         }
-        cmd.envs(env.iter().copied());
-        let mut child = cmd.spawn().unwrap();
-        // A hook that ignores the payload may exit before reading it all.
-        let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
-        let out = child.wait_with_output().unwrap();
-        Out {
-            code: out.status.code().unwrap_or(-1),
-            stdout: String::from_utf8(out.stdout).unwrap(),
-            stderr: String::from_utf8(out.stderr).unwrap(),
-        }
+        cmd
+    }
+}
+
+fn finish(mut cmd: Command, stdin: &str) -> Out {
+    let mut child = cmd.spawn().unwrap();
+    // A hook that ignores the payload may exit before reading it all.
+    let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
+    let out = child.wait_with_output().unwrap();
+    Out {
+        code: out.status.code().unwrap_or(-1),
+        stdout: String::from_utf8(out.stdout).unwrap(),
+        stderr: String::from_utf8(out.stderr).unwrap(),
     }
 }
 

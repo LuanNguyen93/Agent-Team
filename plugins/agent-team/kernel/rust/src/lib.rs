@@ -7,6 +7,7 @@
 //! Guards fail open: a payload, transcript or state directory that cannot be
 //! read never blocks a turn.
 
+pub mod agy;
 pub mod brain;
 pub mod guards;
 pub mod payload;
