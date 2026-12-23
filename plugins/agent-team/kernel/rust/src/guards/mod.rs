@@ -17,6 +17,7 @@ pub mod subagent;
 #[allow(dead_code)] // until both halves land
 mod taken;
 pub mod tier;
+pub mod told;
 pub mod touched;
 
 /// Past this many tokens the context is itself the dominant cost of a session.

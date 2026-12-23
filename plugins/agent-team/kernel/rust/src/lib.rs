@@ -16,7 +16,7 @@ pub mod transcript;
 
 use guards::{
     attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    open_turn, prune, recall, stale, subagent, tier, touched,
+    open_turn, prune, recall, stale, subagent, tier, told, touched,
 };
 use payload::Payload;
 use state::State;
@@ -51,7 +51,7 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
     let state = state.as_ref();
     let on = Switches::read();
     match event {
-        "PreToolUse" => pre_tool(p, state, on.context_guards, on.brain),
+        "PreToolUse" => pre_tool(p, state, on),
         "PostToolUse" => {
             let mut notes = Vec::new();
             if on.context_guards {
@@ -62,7 +62,8 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
         }
         "PostToolUseFailure" if on.brain => envelope(event, &command_failed(p, state)),
         "UserPromptSubmit" => {
-            let mut notes = Vec::new();
+            // Before the new turn is recorded: telling closes the old one.
+            let mut notes: Vec<String> = taken_over(p, on).into_iter().collect();
             if on.context_guards {
                 notes.extend(budget::check(p, state));
             }
@@ -115,7 +116,7 @@ pub(crate) fn prompted(p: &Payload, state: Option<&State>, on: Switches) -> Vec<
 }
 
 pub(crate) fn session_started(p: &Payload, state: Option<&State>, on: Switches) -> Vec<String> {
-    let mut notes = Vec::new();
+    let mut notes: Vec<String> = taken_over(p, on).into_iter().collect();
     if on.handoffs {
         notes.extend(handoff_notes::on_start(p, state));
     }
@@ -123,11 +124,16 @@ pub(crate) fn session_started(p: &Payload, state: Option<&State>, on: Switches) 
     notes
 }
 
-fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: bool) -> Answer {
+/// What a session hears when another took over its unfinished work.
+pub(crate) fn taken_over(p: &Payload, on: Switches) -> Option<String> {
+    on.handoffs.then(|| told::check(p)).flatten()
+}
+
+fn pre_tool(p: &Payload, state: Option<&State>, on: Switches) -> Answer {
     let mut blocks: Vec<String> = attribution::check(p).into_iter().collect();
     blocks.extend(prune::check(p));
     let mut nudge = None;
-    if context_guards {
+    if on.context_guards {
         blocks.extend(heavy_load::check(p, state));
         blocks.extend(tier::check(p, state));
         nudge = delegation::count(p, state);
@@ -138,14 +144,15 @@ fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: boo
         return Answer::Block(blocks.join("\n\n") + "\n");
     }
     let mut notes = Vec::new();
-    if context_guards {
+    if on.context_guards {
         notes.extend(nudge.and_then(|n| n.fire()));
         notes.extend(subagent::check(p, state));
     }
-    if brain {
+    if on.brain {
         notes.extend(recall::on_subagent_start(p, state));
     }
     notes.extend(touched::check(p, state));
+    notes.extend(taken_over(p, on));
     envelope("PreToolUse", &notes)
 }
 

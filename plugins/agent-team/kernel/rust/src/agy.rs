@@ -117,9 +117,12 @@ fn pre_invocation(call: &Call, raw: &Value) -> Option<Value> {
         .and_then(|s| Queue::of(s, &call.conversation))
         .map(|q| q.drain())
         .unwrap_or_default();
+    let on = crate::Switches::read();
+    // Every call: a turn can go on after a limit without a new prompt. And
+    // before the new turn is recorded, since telling closes the old one.
+    notes.extend(crate::taken_over(&call.payload, on));
     // Claude's UserPromptSubmit, which a subagent never gets.
     if call.starts_turn && call.payload.agent_id().is_none() {
-        let on = crate::Switches::read();
         notes.extend(crate::prompted(&call.payload, state, on));
     }
     if call.starts_turn {
