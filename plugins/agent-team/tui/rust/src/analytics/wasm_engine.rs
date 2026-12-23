@@ -141,8 +141,7 @@ impl WasmAgentManager {
             .sessions
             .get(session_id)
             .ok_or_else(|| format!("Session '{}' not found", session_id))?;
-        serde_json::to_string(metrics)
-            .map_err(|e| format!("Serialization error: {}", e))
+        serde_json::to_string(metrics).map_err(|e| format!("Serialization error: {}", e))
     }
 
     /// Get the efficiency score for a session
@@ -162,7 +161,7 @@ mod tests {
     #[test]
     fn test_wasm_agent_manager_lifecycle_and_scoring() {
         let mut manager = WasmAgentManager::new();
-        
+
         let event_json = r#"{
             "session_id": "session-123",
             "agent": "frontend-implementer",
@@ -189,7 +188,7 @@ mod tests {
     #[test]
     fn test_error_penalty_scoring() {
         let mut manager = WasmAgentManager::new();
-        
+
         manager.ingest_event(TelemetryEvent {
             session_id: "session-err".into(),
             agent: "debugger".into(),
