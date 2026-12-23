@@ -76,10 +76,17 @@ fn later(state: Option<&State>, call: &Call, notes: impl Iterator<Item = String>
 }
 
 fn pre_invocation(call: &Call) -> Option<Value> {
-    let state = State::locate()?;
-    let notes = Queue::of(&state, &call.conversation)
+    let state = State::locate();
+    let state = state.as_ref();
+    let mut notes = state
+        .and_then(|s| Queue::of(s, &call.conversation))
         .map(|q| q.drain())
         .unwrap_or_default();
+    // Claude's UserPromptSubmit, which a subagent never gets.
+    if call.starts_turn && call.payload.agent_id().is_none() {
+        let on = crate::Switches::read();
+        notes.extend(crate::prompted(&call.payload, state, on));
+    }
     (!notes.is_empty()).then(|| {
         let message = notes.join("\n\n");
         json!({"injectSteps": [{"ephemeralMessage": message}]})

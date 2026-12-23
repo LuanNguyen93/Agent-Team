@@ -18,6 +18,8 @@ pub struct Call {
     /// Who the notes are for: the root conversation or one of its subagents.
     pub conversation: String,
     pub outcome: Outcome,
+    /// The model call that begins a user turn.
+    pub starts_turn: bool,
 }
 
 impl Call {
@@ -64,6 +66,7 @@ impl Call {
             payload: Payload::parse(fields.to_string().as_bytes())?,
             conversation: conversation.to_string(),
             outcome,
+            starts_turn: raw["invocationNum"].as_u64() == Some(0),
         })
     }
 }
