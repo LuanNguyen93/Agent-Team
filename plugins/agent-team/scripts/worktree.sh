@@ -2,19 +2,26 @@
 # One worktree per task, for sessions working on the same repository at once.
 #
 #   worktree.sh new <branch> [--base <ref>]   create from the latest integration branch
+#   worktree.sh list [--json]                 every linked worktree and its class
 #
 # Worktrees live in <main checkout>/.claude/worktrees. Runs in Git Bash, on
 # macOS (bash 3.2) and on Linux. It never runs `git worktree prune`: a worktree
 # made on the other side of a Windows/WSL folder looks missing from this one.
 
 set -uo pipefail
+# Inherited from a hook, these would point every `git -C` at one repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# Status must not rewrite another session's index (`git --no-optional-locks`).
+export GIT_OPTIONAL_LOCKS=0
+# Where the other side of a Windows/WSL machine mounts drive letters.
+MOUNT="${WT_MOUNT_ROOT:-/mnt}"
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./pr-lib.sh
 . "$DIR/pr-lib.sh"
 
 die() { echo "Error: $*" >&2; exit 1; }
-usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # supports_relative <add|repair> - read the help into a variable: `-h` exits 129,
 # which pipefail would report instead of the match.
@@ -23,13 +30,41 @@ supports_relative() {
   case "$help" in *relative-paths*) return 0 ;; *) return 1 ;; esac
 }
 
-# load_worktrees - W_PATH / W_BRANCH / W_LOCKED, the main checkout first.
+# recorded <path> - git on Linux reads a drive-letter link as relative and
+# prints it under <common>/worktrees/<id>/; give back what the link says.
+recorded() {
+  local p="$1"
+  case "$p" in
+    */worktrees/*/[A-Za-z]:*)
+      p="$(printf '%s' "$p" | tr '\\' '/' | sed -E 's#^.*/worktrees/[^/]+/([A-Za-z]:)#\1#')"
+      p="${p%/.git}" ;;
+  esac
+  printf '%s' "$p"
+}
+
+lower() { printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z'; }
+
+# translate <path> - the same folder as the other side spells it, or fail.
+translate() {
+  local p="${1//\\//}" drive rest
+  case "$p" in [A-Za-z]:"$MOUNT"/[A-Za-z]/*) p="${p#??}" ;; esac
+  case "$p" in
+    [A-Za-z]:/*) printf '%s/%s%s' "$MOUNT" "$(lower "${p:0:1}")" "${p:2}" ;;
+    "$MOUNT"/[A-Za-z]/*)
+      rest="${p#"$MOUNT"/}"
+      printf '%s:%s' "$(printf '%s' "${rest:0:1}" | LC_ALL=C tr 'a-z' 'A-Z')" "${rest:1}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# load_worktrees - W_PATH / W_HEAD / W_BRANCH / W_LOCKED, the main checkout first.
 load_worktrees() {
-  W_PATH=(); W_BRANCH=(); W_LOCKED=()
+  W_PATH=(); W_HEAD=(); W_BRANCH=(); W_LOCKED=()
   local key value i=-1
   while read -r key value; do
     case "$key" in
-      worktree) i=$((i+1)); W_PATH[i]="$value"; W_BRANCH[i]=""; W_LOCKED[i]="" ;;
+      worktree) i=$((i+1)); W_PATH[i]="$(recorded "$value")"; W_HEAD[i]=""; W_BRANCH[i]=""; W_LOCKED[i]="" ;;
+      HEAD) W_HEAD[i]="$value" ;;
       branch) W_BRANCH[i]="${value#refs/heads/}" ;;
       locked) W_LOCKED[i]="locked${value:+: $value}" ;;
     esac
@@ -40,14 +75,15 @@ load_worktrees() {
 set_base() {
   local want="${1:-}"
   [ -n "$want" ] || want="$(pr_resolve_base "$TOP")"
-  if git show-ref --verify --quiet "refs/remotes/origin/$want"; then
-    BASE="origin/$want"
-  elif git rev-parse --verify --quiet "$want^{commit}" >/dev/null; then
-    BASE="$want"
-  else
-    die "base '$want' is neither on origin nor a local ref."
-  fi
+  BASE="$(resolve_base "$want")" || die "base '$want' is neither on origin nor a local ref."
   START="$(git rev-parse "$BASE^{commit}")"
+}
+
+# resolve_base <name> - the ref a base name stands for, or fail.
+resolve_base() {
+  if git show-ref --verify --quiet "refs/remotes/origin/$1"; then printf 'origin/%s' "$1"
+  elif git rev-parse --verify --quiet "$1^{commit}" >/dev/null; then printf '%s' "$1"
+  else return 1; fi
 }
 
 default_ref() {
@@ -62,6 +98,95 @@ exclude_worktrees() {
   git -C "$MAIN" check-ignore -q .claude/worktrees/x && return
   mkdir -p "$COMMON/info"
   printf '\n/.claude/worktrees/\n' >> "$COMMON/info/exclude"
+}
+
+# merge-tree --write-tree arrived in git 2.38.
+supports_merge_tree() {
+  local v major minor
+  v="$(git --version)"; v="${v#git version }"
+  major="${v%%.*}"; v="${v#*.}"; minor="${v%%.*}"
+  [ "$major" -gt 2 ] 2>/dev/null || { [ "$major" -eq 2 ] && [ "$minor" -ge 38 ]; } 2>/dev/null
+}
+
+# merged <head> <base> - reachable from the base, or merging it would add
+# nothing to the base's tree (a squash merge).
+merged() {
+  local tree
+  git merge-base --is-ancestor "$1" "$2" 2>/dev/null && return 0
+  $MERGE_TREE || return 1
+  tree="$(git merge-tree --write-tree "$2" "$1" 2>/dev/null)" || return 1
+  [ "$tree" = "$(git rev-parse "$2^{tree}")" ]
+}
+
+# own_commits <i> - did anyone commit on this branch? Without that, "merged"
+# only means nothing has happened yet.
+own_commits() {
+  local ref=HEAD
+  [ -z "${W_BRANCH[$1]}" ] || ref="refs/heads/${W_BRANCH[$1]}"
+  git -C "${W_PATH[$1]}" log -g --format=%gs "$ref" -- 2>/dev/null | grep -qE '^(commit|cherry-pick|revert)'
+}
+
+# set_bases - what `list` and `clean` compare against.
+set_bases() {
+  INTEGRATION="$(resolve_base "$(pr_resolve_base "$TOP")")" || INTEGRATION=""
+  DEFAULT="$(default_ref)"
+  MERGE_TREE=false; supports_merge_tree && MERGE_TREE=true
+}
+
+# classify <i> - CLASS is finished, active, other-side or missing; REASON why.
+classify() {
+  local path="${W_PATH[$1]}" head="${W_HEAD[$1]}" there gitdir changes count base
+  CLASS=active; REASON=""
+  if [ ! -e "$path" ]; then
+    there="$(translate "$path")" && [ -e "$there" ] && { CLASS=other-side; REASON="it is at $there here"; return; }
+    CLASS=missing; REASON="the folder is not here"; return
+  fi
+  # Without its own link, git -C would answer for the repository around it.
+  gitdir="$(cd "$path" 2>/dev/null && [ -f .git ] && git rev-parse --git-dir 2>/dev/null)"
+  case "$gitdir" in */worktrees/*) ;; *) REASON="git cannot read it as a worktree"; return ;; esac
+  changes="$(git -C "$path" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null)" \
+    || { REASON="git status failed"; return; }
+  [ -z "$changes" ] || { REASON="uncommitted or untracked files"; return; }
+  count="$(git rev-list --count "$head" --not --remotes 2>/dev/null)" || { REASON="cannot read its commits"; return; }
+  [ "$count" = 0 ] || { REASON="$count commit(s) on no remote"; return; }
+  for base in $INTEGRATION $DEFAULT; do
+    merged "$head" "$base" || continue
+    # The .git file is written when the worktree is made.
+    if ! own_commits "$1" && [ -n "$(find "$path/.git" -mtime -7 2>/dev/null)" ]; then
+      REASON="no commits of its own yet and under 7 days old"; return
+    fi
+    CLASS=finished; REASON="merged into $base"; return
+  done
+  REASON="not merged into ${INTEGRATION:-the integration branch}"
+}
+
+json_string() {
+  printf '"'; printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\t\r\n' '   '; printf '"'
+}
+
+cmd_list() {
+  local json=false i behind branch sep=""
+  case "${1:-}" in
+    "") ;;
+    --json) json=true ;;
+    *) die "usage: worktree.sh list [--json]" ;;
+  esac
+  set_bases
+  $json && printf '['
+  for ((i = 1; i < ${#W_PATH[@]}; i++)); do
+    classify "$i"
+    behind=""
+    [ -z "$INTEGRATION" ] || behind="$(git rev-list --count "${W_HEAD[i]}..$INTEGRATION" 2>/dev/null)"
+    branch="${W_BRANCH[i]:-(detached)}"
+    if $json; then
+      printf '%s\n{"path":%s,"branch":%s,"behind":%s,"class":"%s","reason":%s}' "$sep" \
+        "$(json_string "${W_PATH[i]}")" "$(json_string "$branch")" "${behind:-null}" "$CLASS" "$(json_string "$REASON")"
+      sep=","
+    else
+      printf '%-10s  %s  [%s]  behind %s  (%s)\n' "$CLASS" "${W_PATH[i]}" "$branch" "${behind:-?}" "$REASON"
+    fi
+  done
+  ! $json || printf '\n]\n'
 }
 
 cmd_new() {
@@ -110,7 +235,7 @@ cmd_new() {
 
 case "${1:-}" in
   -h|--help|help) usage; exit 0 ;;
-  new) CMD="$1"; shift ;;
+  new|list) CMD="$1"; shift ;;
   *) usage >&2; exit 1 ;;
 esac
 
