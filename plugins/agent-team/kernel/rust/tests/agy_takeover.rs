@@ -150,3 +150,18 @@ fn cancelling_ends_the_turn_like_any_other() {
     assert!(r.get("open").is_none(), "{r}");
     assert_eq!(r["reply"], "stopped here");
 }
+
+#[test]
+fn cancelling_ends_the_turn_with_work_still_running() {
+    for reason in ["USER_CANCELED", "TERMINATION_REASON_USER_CANCELED"] {
+        let env = Env::new();
+        let t = env.write("t.jsonl", &[asked("go"), said("stopped here")]);
+        turn(&env, &t, "go");
+
+        stop(&env, &t, reason, false);
+
+        let r = env.record(ROOT);
+        assert!(r.get("open").is_none(), "{r}");
+        assert_eq!(r["reply"], "stopped here");
+    }
+}
