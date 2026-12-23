@@ -331,4 +331,18 @@ EOS
 fi
 unset WT_MOUNT_ROOT
 
+# `grep -q` leaves at the first match; with a lot still to come, the writer dies
+# and pipefail turns the match into a failure.
+fresh
+for ((n = 0; n < 6000; n++)); do echo "$n" > "$REPO/z-a-file-with-quite-a-long-name-$n.txt"; done
+git -C "$REPO" add .; git -C "$REPO" commit -qm "many files"; git -C "$REPO" push -q origin HEAD:uat 2>/dev/null
+donewt big; git -C "$WTS/big" update-index --assume-unchanged a.txt; echo hidden > "$WTS/big/a.txt"
+run clean --yes
+check "a hidden change is seen in a repository with many files" '[ "$(cat "$WTS/big/a.txt" 2>/dev/null)" = hidden ] && has assume-unchanged'
+fresh; mkwt busy; ship busy
+log="$REPO/.git/logs/refs/heads/busy"; last="$(tail -1 "$log")"
+for ((n = 0; n < 3000; n++)); do printf '%s\n' "$last"; done >> "$log"
+run list
+check "a merged branch with a long history of its own is finished" 'is busy finished'
+
 echo; echo "passed: $PASS  failed: $FAIL"; [ "$FAIL" -eq 0 ]

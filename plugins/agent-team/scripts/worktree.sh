@@ -12,6 +12,8 @@
 # macOS (bash 3.2) and on Linux. It never runs `git worktree prune`: a worktree
 # made on the other side of a Windows/WSL folder looks missing from this one.
 
+# No `grep -q` at the end of a pipe: it leaves at the first match, the writer
+# dies of it, and pipefail reports the match as a failure.
 set -uo pipefail
 # Inherited from a hook, these would point every `git -C` at one repository.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
@@ -127,7 +129,8 @@ merged() {
 own_commits() {
   local ref=HEAD
   [ -z "${W_BRANCH[$1]}" ] || ref="refs/heads/${W_BRANCH[$1]}"
-  git -C "${W_PATH[$1]}" log -g --format=%gs "$ref" -- 2>/dev/null | grep -qE '^(commit|cherry-pick|revert)'
+  git -C "${W_PATH[$1]}" log -g --format=%gs "$ref" -- 2>/dev/null \
+    | grep -E '^(commit|cherry-pick|revert)' >/dev/null
 }
 
 # set_bases - what `list` and `clean` compare against.
@@ -280,7 +283,7 @@ keep_reason() {
   done
   # `ls-files -v` marks these with a lower-case letter or S; status hides them.
   flags="$(git -C "$path" ls-files -v 2>/dev/null)" || { printf 'cannot read its index'; return; }
-  ! printf '%s\n' "$flags" | LC_ALL=C grep -qE '^([a-z]|S) ' \
+  ! printf '%s\n' "$flags" | LC_ALL=C grep -E '^([a-z]|S) ' >/dev/null \
     || { printf 'it has assume-unchanged or skip-worktree files'; return; }
   ignored_reason "$path" || session_reason "$me" || true
 }
