@@ -230,12 +230,15 @@ session_reason() {
   local f text updated cwd now
   now="$(date +%s)"
   while IFS= read -r f; do
+    # The session that did the work is the one that cleans up after it.
+    [ "${f##*/}" != "${CLAUDE_CODE_SESSION_ID:-}.json" ] || continue
     text="$(tr -d '\r\n' < "$f" 2>/dev/null)"
     updated="$(printf '%s' "$text" | sed -nE 's/.*"updated"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p')"
     [ -z "$updated" ] || [ $((now - updated)) -lt 86400 ] || continue
     cwd="$(printf '%s' "$text" | sed -nE 's/.*"cwd"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/x\1/p')"
-    # \u escapes are not decoded here, so such a path cannot be ruled out.
-    case "$updated:$cwd" in
+    # \u escapes are not decoded here, so such a path cannot be ruled out. An
+    # escaped backslash before a u (D:\\uat) is not one.
+    case "$updated:$(printf '%s' "$cwd" | sed 's/\\\\//g')" in
       :*|*:|*'\u'[0-9a-fA-F]*) printf 'a recent session record cannot be read: %s' "$f"; return 0 ;;
     esac
     cwd="$(printf '%s' "${cwd#x}" | sed 's/\\\(.\)/\1/g')"
@@ -257,13 +260,40 @@ ignored_reason() {
       \"*) printf 'an ignored file with an unusual name: %s' "$f" ;;
       */) printf 'another repository is inside it: %s' "$f" ;;
       *.db|*.sqlite|*.sqlite[!/]*) printf 'ignored database: %s' "$f" ;;
-      *) cmp -s "$path/$f" "$MAIN/$f" && continue
+      *) [ ! -L "$MAIN/$f" ] && cmp -s "$path/$f" "$MAIN/$f" && continue
          printf 'ignored %s differs from the main checkout or is not there' "$f" ;;
     esac
     return 0
-  done < <(printf '%s\n' "$all" | grep -vE '(^|/)node_modules/' \
-    | grep -iE '(^|/)\.env[^/]*(/|$)|\.db$|\.sqlite[^/]*$|/$|^"')
+  done < <(printf '%s\n' "$all" | LC_ALL=C grep -avE '(^|/)node_modules/' \
+    | LC_ALL=C grep -aiE '(^|/)\.env[^/]*(/|$)|\.db$|\.sqlite[^/]*$|/$|^"')
   return 1
+}
+
+# submodule_reason <path> - git reports nothing about files in the folder of a
+# submodule that was never set up.
+submodule_reason() {
+  local sub
+  while IFS= read -r sub; do
+    [ -n "$sub" ] && [ ! -e "$1/$sub/.git" ] && [ -n "$(ls -A "$1/$sub" 2>/dev/null)" ] || continue
+    printf 'files in the folder of a submodule that is not set up: %s' "$sub"; return 0
+  done < <(git -C "$1" -c core.quotePath=false ls-files -s 2>/dev/null | awk -F'\t' '/^160000 / { print $2 }')
+  return 1
+}
+
+# loose_reason <i> - a commit made here that only this worktree's HEAD log
+# remembers, which goes with it. The branch and its log stay, so commits that
+# were amended or rebased on the branch do not count.
+loose_reason() {
+  local path="${W_PATH[$1]}" kept="" lost
+  [ -z "${W_BRANCH[$1]}" ] || kept="$(git log -g -n 300 --format=%H "refs/heads/${W_BRANCH[$1]}" -- 2>/dev/null)"
+  lost="$(git -C "$path" log -g --format='%H %gs' HEAD -- 2>/dev/null \
+    | sed -nE 's/^([0-9a-f]+) (commit|cherry-pick|revert).*/\1/p' | sort -u \
+    | while read -r c; do
+        case "$kept" in *"$c"*) continue ;; esac
+        [ -n "$(git for-each-ref --count=1 --contains "$c" 2>/dev/null)" ] || { echo "$c"; break; }
+      done)"
+  [ -n "$lost" ] || return 1
+  printf 'a commit that no branch holds: %s' "$(git log -1 --format='%h %s' "$lost")"
 }
 
 # keep_reason <i> - why a finished worktree stays all the same, or nothing.
@@ -285,7 +315,7 @@ keep_reason() {
   flags="$(git -C "$path" ls-files -v 2>/dev/null)" || { printf 'cannot read its index'; return; }
   ! printf '%s\n' "$flags" | LC_ALL=C grep -E '^([a-z]|S) ' >/dev/null \
     || { printf 'it has assume-unchanged or skip-worktree files'; return; }
-  ignored_reason "$path" || session_reason "$me" || true
+  submodule_reason "$path" || loose_reason "$1" || ignored_reason "$path" || session_reason "$me" || true
 }
 
 # find_worktree <path> - sets FOUND to its index, by either side's spelling.
@@ -365,6 +395,8 @@ cmd_clean() {
       echo "failed  $path  ($out)"; rc=1
     fi
   done
+  [ -d "$COMMON/agent-team/handoff" ] \
+    || echo "Note: No session records in this repository, so a session still using one of these would not be noticed."
   ! $pending || echo "Nothing was removed. Pass --yes to remove."
   return "$rc"
 }
@@ -383,6 +415,7 @@ cmd_new() {
 
   git fetch -q origin 2>/dev/null || echo "Note: fetch failed; using the last known state of origin."
 
+  [ -e "$MAIN/.git" ] || die "cannot tell where the main checkout is (a submodule, a bare or a separate git directory). Create the worktree with git."
   name="${branch//\//-}"; path="$MAIN/.claude/worktrees/$name"
   load_worktrees
   for ((i = 0; i < ${#W_PATH[@]}; i++)); do
