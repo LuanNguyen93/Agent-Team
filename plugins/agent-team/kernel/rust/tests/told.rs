@@ -199,3 +199,59 @@ fn old_taken_and_told_files_are_pruned_with_the_records() {
         assert!(!file.exists(), "{}", file.display());
     }
 }
+
+#[test]
+fn a_turn_that_cannot_be_closed_stays_taken_and_untold() {
+    let env = Env::new();
+    // Long enough that the record's name fits a file system and the name of
+    // its temporary file does not, so only the write fails.
+    let session = "a".repeat(248);
+    take(&env, &session, "");
+
+    assert!(env
+        .run("PreToolUse", &tool_call(&env, &session, "ls"))
+        .silent());
+
+    untold(&env, &session);
+}
+
+#[test]
+fn a_record_that_is_gone_or_unreadable_counts_as_closed() {
+    let env = Env::new();
+    for body in [None, Some("half a rec")] {
+        take(&env, "aaa", "");
+        match body {
+            None => fs::remove_file(env.record_path("aaa")).unwrap(),
+            Some(body) => fs::write(env.record_path("aaa"), body).unwrap(),
+        }
+
+        let heard = env.run("PreToolUse", &tool_call(&env, "aaa", "ls"));
+
+        assert!(heard.stdout.contains(HEARD), "{}", heard.stdout);
+        assert!(!taken_path(&env, "aaa").exists());
+    }
+}
+
+#[test]
+fn a_claim_left_by_a_killed_hook_is_claimed_again_by_one() {
+    let env = Env::new();
+    let ls = tool_call(&env, "aaa", "ls");
+    let claim = env.state("handoff").join("aaa.told");
+    let killed = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+    for _ in 0..5 {
+        take(&env, "aaa", "");
+        let left = fs::File::create(&claim).unwrap();
+        left.set_modified(killed).unwrap();
+
+        let told = std::thread::scope(|s| {
+            let calls: Vec<_> = (0..8)
+                .map(|_| s.spawn(|| env.run("PreToolUse", &ls)))
+                .collect();
+            let outs = calls.into_iter().map(|c| c.join().unwrap());
+            outs.filter(|o| o.stdout.contains(HEARD)).count()
+        });
+
+        assert_eq!(told, 1);
+        assert!(!claim.exists());
+    }
+}

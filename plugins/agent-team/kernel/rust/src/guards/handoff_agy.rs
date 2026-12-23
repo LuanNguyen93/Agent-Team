@@ -27,7 +27,7 @@ fn transcript_of(raw: &Value) -> Option<&Path> {
 
 /// `p` is the call under Claude's names, `raw` the payload as it arrived. Only
 /// a root conversation with nothing left running has finished a turn; a cut-off
-/// one is over whatever is running.
+/// or cancelled one is over whatever is running.
 pub fn on_stop(p: &Payload, raw: &Value) {
     if p.agent_id().is_some() || !crate::Switches::read().handoffs {
         return;
@@ -41,7 +41,7 @@ pub fn on_stop(p: &Payload, raw: &Value) {
             reason,
             raw["error"].as_str().unwrap_or(""),
         );
-    } else if raw["fullyIdle"] == true {
+    } else if raw["fullyIdle"] == true || reason.contains("USER_CANCELED") {
         record(p, transcript_of(raw));
     }
 }

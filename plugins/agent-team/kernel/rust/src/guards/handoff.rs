@@ -268,7 +268,7 @@ fn typed_request(r: &Value) -> Option<String> {
 }
 
 /// Did a person write this block, rather than the harness in their name?
-fn typed(text: &&str) -> bool {
+pub(super) fn typed(text: &&str) -> bool {
     !INJECTED
         .iter()
         .any(|tag| text.trim_start().starts_with(tag))
