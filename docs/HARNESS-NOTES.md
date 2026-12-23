@@ -329,3 +329,19 @@ processes on a busy machine. Every Bash call was starting six node processes.
   at session start exists for this.
 
 See `docs/adr/0009-hook-guards-are-one-rust-process.md`.
+
+## 19. A failing Bash call raises `PostToolUseFailure`, not `PostToolUse`
+
+Probed on 2026-12-23 with a hook that dumped its stdin. `ls ./missing` raised
+only `PostToolUseFailure`. Its text is in `error` ("Exit code 2\nls: cannot
+access ..."), next to `is_interrupt`, and there is no `tool_response`. The same
+`hookSpecificOutput.additionalContext` envelope reaches Claude. `PostToolUse`
+carries `tool_response.stdout`.
+
+- **A pipe hides the failure.** `cargo test | tail` exits 0, so it raises
+  `PostToolUse` whatever the tests did.
+- **`SubagentStart` does not carry the task.** Per the hooks reference it has
+  `agent_id` and `agent_type` only. The task is the first user record of the
+  subagent's own transcript (section 15).
+
+See `docs/adr/0010-second-brain-recall-lives-in-the-hook-kernel.md`.

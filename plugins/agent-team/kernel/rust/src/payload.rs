@@ -26,6 +26,28 @@ impl Payload {
         self.root["tool_input"][name].as_str().unwrap_or("")
     }
 
+    pub fn prompt(&self) -> &str {
+        self.field("prompt")
+    }
+
+    pub fn error(&self) -> &str {
+        self.field("error")
+    }
+
+    pub fn interrupted(&self) -> bool {
+        self.root["is_interrupt"].as_bool().unwrap_or(false)
+    }
+
+    /// What a Bash call that exited 0 printed.
+    pub fn output(&self) -> &str {
+        self.root["tool_response"]["stdout"].as_str().unwrap_or("")
+    }
+
+    /// Names the context this event belongs to: a subagent, or the session.
+    pub fn context(&self) -> &str {
+        self.agent_id().unwrap_or_else(|| self.session())
+    }
+
     pub fn session(&self) -> &str {
         match self.field("session_id") {
             "" => "nosession",

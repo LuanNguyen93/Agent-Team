@@ -16,10 +16,40 @@ import json
 import os
 import re
 import sys
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Sequence, Tuple
 
-VALID_TYPES = ("adr", "rca", "domain", "pattern")
+VALID_TYPES = ("adr", "rca", "domain", "pattern", "lesson")
+VALID_OUTCOMES = ("success", "failure", "mixed")
 VALID_CONFIDENCE = ("observed", "inferred", "assumed")
+TRIED = "## What Was Tried"
+POINTER = "agent-team-brain"
+
+
+# A vault is committed, shared and fed back to agents, so a leaked value would
+# spread. Refusing is cheap: the note only has to be reworded.
+SECRETS = (
+    ("access token", r"\b(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sk-(?:ant-|proj-)?)[A-Za-z0-9_-]{16,}"),
+    ("AWS access key", r"\bAKIA[0-9A-Z]{16}\b"),
+    ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    ("password in a URL", r"\w://[^\s:/@]+:[^\s:/@<>${}]+@"),
+    (
+        "credential value",
+        r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)[\"']?\s*[=:]\s*[\"']?"
+        r"(?=[^\s\"']*\d)(?=[^\s\"']*[a-z])[^\s\"'<>${}()]{8,}",
+    ),
+)
+# Checked before a note leaves its project.
+PERSONAL = (
+    ("email address", r"(?<![\w.])(?!git@)[\w.+-]+@[\w-]+\.[\w.]+"),
+    ("phone number", r"(?<![\w.-])(?:\+\d{1,3}|0)(?:[ .-]?\d){9}(?![\w-])"),
+)
+
+
+def refuse(text: str, patterns: Sequence[Tuple[str, str]]) -> None:
+    """Raise when text holds one of patterns, without repeating the value."""
+    for label, pattern in patterns:
+        if re.search(pattern, text):
+            raise ValueError(f"Refused: the note contains what looks like a {label}. Describe it instead.")
 
 
 def slugify(text: str) -> str:
@@ -38,10 +68,60 @@ def normalize_wikilink(link: str) -> str:
     return f"[[{s}]]"
 
 
+def _yaml_list(key: str, items: Sequence[str]) -> str:
+    """A frontmatter list. JSON strings are valid YAML and keep quotes and backslashes intact."""
+    if not items:
+        return ""
+    return f"{key}:\n" + "".join(f"  - {json.dumps(i, ensure_ascii=False)}\n" for i in items)
+
+
+def _clean(items: Optional[Sequence[str]]) -> List[str]:
+    return list(dict.fromkeys(" ".join(i.split()) for i in items or [] if i.strip()))
+
+
+def _extend_list(text: str, key: str, items: Sequence[str]) -> str:
+    """Add the items a frontmatter list does not hold yet."""
+    head, sep, body = text.partition("\n---\n")
+    new = [i for i in items if f"  - {json.dumps(i, ensure_ascii=False)}" not in head.splitlines()]
+    if not new or not sep:
+        return text
+    lines = _yaml_list(key, new)
+    if re.search(rf"^{key}:$", head, re.M):
+        head = re.sub(rf"^{key}:\n", lambda _: lines, head, count=1, flags=re.M)
+    else:
+        head += "\n" + lines.rstrip("\n")
+    return head + sep + body
+
+
+def _extend_tried(text: str, items: Sequence[str]) -> str:
+    new = "".join(f"- {i}\n" for i in items if f"- {i}" not in text.splitlines())
+    if not new:
+        return text
+    if f"{TRIED}\n\n" in text:
+        return text.replace(f"{TRIED}\n\n", f"{TRIED}\n\n{new}", 1)
+    return text.rstrip("\n") + f"\n\n{TRIED}\n\n{new}"
+
+
 def _update_moc(vault_dir: str, note_id: str, title: str, note_type: str, domain: str) -> str:
+    entry_line = f"- [[{note_id}|{title}]] (`{note_type}` · `{domain}`)"
+    moc_path = _ensure_moc(vault_dir)
+    with open(moc_path, "r", encoding="utf-8") as fh:
+        existing = fh.read()
+
+    existing = re.sub(r"^updated:\s*.*$", f"updated: {today_iso()}", existing, flags=re.M)
+    if f"[[{note_id}|" not in existing and f"[[{note_id}]]" not in existing:
+        if not existing.endswith("\n"):
+            existing += "\n"
+        existing += f"{entry_line}\n"
+
+    with open(moc_path, "w", encoding="utf-8") as fh:
+        fh.write(existing)
+    return moc_path
+
+
+def _ensure_moc(vault_dir: str) -> str:
     moc_path = os.path.join(vault_dir, "00-MOC.md")
     today = today_iso()
-    entry_line = f"- [[{note_id}|{title}]] (`{note_type}` · `{domain}`)"
 
     if not os.path.isfile(moc_path):
         content = (
@@ -63,23 +143,9 @@ def _update_moc(vault_dir: str, note_id: str, title: str, note_type: str, domain
             "> [!abstract] Living Engineering Memory\n"
             "> Atomic evergreen notes distilled from verified ADRs, RCAs, and domain invariants.\n\n"
             "## Distilled Notes\n\n"
-            f"{entry_line}\n"
         )
         with open(moc_path, "w", encoding="utf-8") as fh:
             fh.write(content)
-        return moc_path
-
-    with open(moc_path, "r", encoding="utf-8") as fh:
-        existing = fh.read()
-
-    existing = re.sub(r"^updated:\s*.*$", f"updated: {today}", existing, flags=re.M)
-    if f"[[{note_id}|" not in existing and f"[[{note_id}]]" not in existing:
-        if not existing.endswith("\n"):
-            existing += "\n"
-        existing += f"{entry_line}\n"
-
-    with open(moc_path, "w", encoding="utf-8") as fh:
-        fh.write(existing)
     return moc_path
 
 
@@ -94,6 +160,11 @@ def distill_note(
     verified_by: str = "manual",
     links: Optional[List[str]] = None,
     tags: Optional[List[str]] = None,
+    outcome: str = "",
+    signals: Optional[List[str]] = None,
+    paths: Optional[List[str]] = None,
+    tried: Optional[List[str]] = None,
+    reuse_when: str = "",
 ) -> str:
     """Create or merge an atomic evergreen Obsidian note and update 00-MOC.md."""
     ntype = note_type.lower().strip()
@@ -102,6 +173,11 @@ def distill_note(
     conf = confidence.lower().strip()
     if conf not in VALID_CONFIDENCE:
         raise ValueError(f"Invalid confidence {confidence!r}; expected one of {VALID_CONFIDENCE}")
+
+    if (ntype == "lesson" or outcome) and outcome not in VALID_OUTCOMES:
+        raise ValueError(f"Invalid outcome {outcome!r}; expected one of {VALID_OUTCOMES}")
+    signals, paths, tried = _clean(signals), _clean(paths), _clean(tried)
+    refuse("\n".join([title, summary, details, verified_by, reuse_when, *signals, *paths, *tried]), SECRETS)
 
     os.makedirs(vault_dir, exist_ok=True)
     note_id = f"{ntype}-{slugify(title)}"
@@ -128,6 +204,11 @@ def distill_note(
             existing,
             flags=re.M,
         )
+        if outcome:
+            existing = re.sub(r"^outcome:\s*.*$", f"outcome: {outcome}", existing, count=1, flags=re.M)
+        existing = _extend_list(existing, "signals", signals)
+        existing = _extend_list(existing, "paths", paths)
+        existing = _extend_tried(existing, tried)
         if details and details.strip() not in existing:
             if not existing.endswith("\n"):
                 existing += "\n"
@@ -152,7 +233,10 @@ def distill_note(
             f"verified_by: \"{safe_verified}\"\n"
             f"created: {today}\n"
             f"updated: {today}\n"
-            "tags:\n"
+            + (f"outcome: {outcome}\n" if outcome else "")
+            + _yaml_list("signals", signals)
+            + _yaml_list("paths", paths)
+            + "tags:\n"
             f"{tags_yaml}\n"
             "---\n\n"
             f"# {title}\n\n"
@@ -160,7 +244,9 @@ def distill_note(
             f"> {summary.strip()}\n\n"
             "## Mechanism & Invariant\n\n"
             f"{details.strip() or summary.strip()}\n\n"
-            "## Verification & Evidence\n\n"
+            + (f"{TRIED}\n\n" + "".join(f"- {t}\n" for t in tried) + "\n" if tried else "")
+            + (f"## Reuse When\n\n{reuse_when.strip()}\n\n" if reuse_when.strip() else "")
+            + "## Verification & Evidence\n\n"
             f"- **Confidence**: `[{conf}]`\n"
             f"- **Verified by**: `{verified_by}`\n\n"
             "## Graph Links\n\n"
@@ -171,6 +257,72 @@ def distill_note(
 
     _update_moc(vault_dir, note_id, title, ntype, slugify(domain))
     return note_path
+
+
+def promote_note(vault_dir: str, note_id: str, shared_dir: str, approved_by: str, origin: str) -> str:
+    """Copy a note a person approved into the shared vault, without what only its project understands."""
+    if not re.fullmatch(r"[a-z0-9-]+", note_id):
+        raise ValueError(f"Invalid note id {note_id!r}")
+    approved_by, origin = " ".join(approved_by.split()), " ".join(origin.split())
+    if not approved_by or not origin:
+        raise ValueError("--approved-by (the person who approved it) and --origin (the project) are required")
+    with open(os.path.join(vault_dir, f"{note_id}.md"), "r", encoding="utf-8") as fh:
+        head, sep, body = fh.read().partition("\n---\n")
+    if not sep:
+        raise ValueError(f"{note_id} has no frontmatter")
+
+    head = re.sub(r"^paths:\n(?:  - .*\n?)+", "", head + "\n", flags=re.M).rstrip("\n")
+    head = re.sub(r"^(?:status|approved_by|approved_on|origin):.*\n?", "", head, flags=re.M).rstrip("\n")
+    body = re.sub(r"^- (?:Related: )?\[\[(?!00-MOC\]\]).*\]\]\s*\n", "", body, flags=re.M)
+    body = re.sub(
+        r"\[\[(?!00-MOC\]\])([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]", lambda m: m.group(2) or m.group(1), body
+    )
+    refuse(head + body, SECRETS + PERSONAL)
+
+    target = os.path.join(shared_dir, f"{note_id}.md")
+    origin_line = f"origin: {json.dumps(origin, ensure_ascii=False)}"
+    if os.path.isfile(target):
+        with open(target, "r", encoding="utf-8") as fh:
+            if origin_line not in fh.read().splitlines():
+                raise ValueError(f"{note_id} already exists in the shared vault from another project; merge by hand")
+    head += (
+        "\nstatus: approved\n"
+        f"approved_by: {json.dumps(approved_by, ensure_ascii=False)}\n"
+        f"approved_on: {today_iso()}\n{origin_line}"
+    )
+    os.makedirs(shared_dir, exist_ok=True)
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write(head + sep + body)
+
+    def value(key: str) -> str:
+        m = re.search(rf'^{key}:\s*"?(.*?)"?\s*$', head, re.M)
+        return m.group(1) if m else ""
+
+    _update_moc(shared_dir, note_id, value("title") or note_id, value("type"), value("domain"))
+    return target
+
+
+def init_shared(shared_dir: str, config_dir: str) -> str:
+    """Create the shared vault and the pointer file through which hooks find it."""
+    shared_dir = os.path.abspath(shared_dir)
+    os.makedirs(shared_dir, exist_ok=True)
+    _ensure_moc(shared_dir)
+    os.makedirs(config_dir, exist_ok=True)
+    pointer = os.path.join(config_dir, POINTER)
+    with open(pointer, "w", encoding="utf-8") as fh:
+        fh.write(shared_dir + "\n")
+    return pointer
+
+
+def shared_vault(config_dir: str) -> str:
+    """The configured shared vault, resolved the way the hook kernel does it."""
+    if os.environ.get("OBSIDIAN_VAULT_PATH"):
+        return os.environ["OBSIDIAN_VAULT_PATH"]
+    try:
+        with open(os.path.join(config_dir, POINTER), "r", encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
 
 
 def lint_vault(vault_dir: str) -> Dict[str, object]:
@@ -204,6 +356,10 @@ def lint_vault(vault_dir: str) -> Dict[str, object]:
             for req in required_keys:
                 if req not in fm:
                     errors.append(f"{fn}:1: frontmatter missing required key '{req[:-1]}'")
+            if re.search(r"^type:\s*lesson\s*$", fm, re.M) and not re.search(
+                rf"^outcome:\s*(?:{'|'.join(VALID_OUTCOMES)})\s*$", fm, re.M
+            ):
+                errors.append(f"{fn}:1: a lesson needs outcome: one of {', '.join(VALID_OUTCOMES)}")
             id_match = re.search(r"^id:\s*(\S+)", fm, re.M)
             if id_match:
                 known_targets.add(id_match.group(1).strip().lower())
@@ -249,7 +405,21 @@ def main() -> None:
     parser.add_argument("--verified-by", default="manual", help="Command or test that verified this truth")
     parser.add_argument("--link", action="append", default=[], help="Related [[wikilink]] (repeatable)")
     parser.add_argument("--tag", action="append", default=[], help="Tag to attach (repeatable)")
+    parser.add_argument("--outcome", choices=VALID_OUTCOMES, default="", help="How it went (required for a lesson)")
+    parser.add_argument("--signal", action="append", default=[], help="Stable error text that should recall this note")
+    parser.add_argument("--path", action="append", default=[], help="File or directory the note is about (repeatable)")
+    parser.add_argument("--tried", action="append", default=[], help="An approach and how it went (repeatable)")
+    parser.add_argument("--reuse-when", default="", help="When this applies again")
+    parser.add_argument("--init-shared", metavar="DIR", help="Create a vault shared by every project")
+    parser.add_argument("--promote", metavar="NOTE_ID", help="Copy an approved note into the shared vault")
+    parser.add_argument("--approved-by", default="", help="The person who approved the promotion")
+    parser.add_argument("--origin", default="", help="Project the note comes from (default: current directory name)")
     args = parser.parse_args()
+
+    config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    if args.init_shared:
+        print(init_shared(args.init_shared, config_dir))
+        return
 
     if args.lint is not None:
         vault_target = args.lint if args.lint else args.vault
@@ -257,21 +427,40 @@ def main() -> None:
         print(json.dumps(report, indent=2))
         sys.exit(1 if report["errors"] else 0)
 
+    if args.promote:
+        shared = shared_vault(config_dir)
+        if not shared:
+            parser.error("no shared vault: create one with --init-shared DIR")
+        origin = args.origin or os.path.basename(os.getcwd())
+        try:
+            print(promote_note(args.vault, args.promote, shared, args.approved_by, origin))
+        except (ValueError, OSError) as err:
+            sys.exit(str(err))
+        return
+
     if not args.title or not args.summary:
         parser.error("--title and --summary are required when distilling a note (or pass --lint)")
 
-    out_path = distill_note(
-        vault_dir=args.vault,
-        note_type=args.type,
-        title=args.title,
-        domain=args.domain,
-        summary=args.summary,
-        details=args.details,
-        confidence=args.confidence,
-        verified_by=args.verified_by,
-        links=args.link,
-        tags=args.tag,
-    )
+    try:
+        out_path = distill_note(
+            vault_dir=args.vault,
+            note_type=args.type,
+            title=args.title,
+            domain=args.domain,
+            summary=args.summary,
+            details=args.details,
+            confidence=args.confidence,
+            verified_by=args.verified_by,
+            links=args.link,
+            tags=args.tag,
+            outcome=args.outcome,
+            signals=args.signal,
+            paths=args.path,
+            tried=args.tried,
+            reuse_when=args.reuse_when,
+        )
+    except ValueError as err:
+        sys.exit(str(err))
     print(out_path)
 
 

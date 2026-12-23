@@ -2,9 +2,11 @@
 
 pub mod attribution;
 pub mod budget;
+pub mod capture;
 pub mod delegation;
 pub mod file_length;
 pub mod heavy_load;
+pub mod recall;
 pub mod subagent;
 pub mod tier;
 

@@ -109,6 +109,87 @@ class TestObsidianDistill(unittest.TestCase):
         report_orphan = self.mod.lint_vault(self.vault)
         self.assertTrue(any("orphan" in e.lower() for e in report_orphan["errors"]))
 
+    def lesson(self, vault, **over):
+        kw = dict(vault_dir=vault, note_type="lesson", title="Retry Storm On Webhook", domain="fintech",
+                  summary="Back off with jitter.", outcome="failure", signals=["429 Too Many Requests"],
+                  paths=["src/webhook.py"], tried=["Fixed delay: clients still synchronised"],
+                  reuse_when="A client retries a shared endpoint", verified_by="pytest tests/test_webhook.py")
+        kw.update(over)
+        return self.mod.distill_note(**kw)
+
+    def test_lesson_records_outcome_signals_and_attempts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = open(self.lesson(tmp), encoding="utf-8").read()
+            for want in ("outcome: failure", '  - "429 Too Many Requests"', '  - "src/webhook.py"',
+                         "Fixed delay: clients still synchronised", "A client retries a shared endpoint"):
+                self.assertIn(want, text)
+            self.assertEqual(self.mod.lint_vault(tmp)["errors"], [])
+            with self.assertRaises(ValueError):
+                self.lesson(tmp, title="No outcome", outcome="")
+
+    def test_merging_a_lesson_adds_new_signals_and_attempts_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.lesson(tmp)
+            for _ in range(2):
+                path = self.lesson(tmp, signals=["503 Slow Down"], tried=["Queue per client: worked"])
+            text = open(path, encoding="utf-8").read()
+            for want in ('"429 Too Many Requests"', '"503 Slow Down"', "Queue per client: worked"):
+                self.assertEqual(text.count(want), 1, want)
+
+    def test_secrets_never_enter_a_vault(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for leak in ("ghp_" + "a" * 36, "AKIA" + "B" * 16, "password=Hunter2Hunter2",
+                         "-----BEGIN RSA PRIVATE KEY-----", "postgres://app:s3cretpw@db/prod"):
+                with self.assertRaises(ValueError, msg=leak):
+                    self.lesson(tmp, details="seen: " + leak)
+            self.assertEqual(os.listdir(tmp), [])
+            self.lesson(tmp, details="the password field was empty and the token expired")
+
+    def test_promote_copies_an_approved_note_and_drops_project_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault, shared = os.path.join(tmp, "p"), os.path.join(tmp, "s")
+            src = self.lesson(vault, links=["rca-only-here"])
+            note_id = os.path.splitext(os.path.basename(src))[0]
+            text = open(self.mod.promote_note(vault, note_id, shared, "Kush", "k-coffee"), encoding="utf-8").read()
+            self.assertIn("status: approved", text)
+            self.assertIn('approved_by: "Kush"', text)
+            self.assertIn('origin: "k-coffee"', text)
+            self.assertNotIn("rca-only-here", text)
+            self.assertNotIn("status: approved", open(src, encoding="utf-8").read())
+            self.assertEqual(self.mod.lint_vault(shared)["errors"], [])
+            with self.assertRaises(ValueError):
+                self.mod.promote_note(vault, note_id, shared, "", "k-coffee")
+            with self.assertRaises(ValueError):
+                self.mod.promote_note(vault, "../../etc/passwd", shared, "Kush", "x")
+
+    def test_promote_refuses_personal_data_and_foreign_collisions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault, shared = os.path.join(tmp, "p"), os.path.join(tmp, "s")
+            for i, leak in enumerate(("mail an.nguyen@example.com", "call 0912 345 678", "call +84912345678")):
+                src = self.lesson(vault, title=f"Leak {i}", details=leak)
+                note_id = os.path.splitext(os.path.basename(src))[0]
+                with self.assertRaises(ValueError, msg=leak):
+                    self.mod.promote_note(vault, note_id, shared, "Kush", "k")
+            src = self.lesson(vault, details="cloned git@github.com:org/repo on 2026-12-14, id 1234567890123")
+            note_id = os.path.splitext(os.path.basename(src))[0]
+            self.mod.promote_note(vault, note_id, shared, "Kush", "k")
+            self.mod.promote_note(vault, note_id, shared, "Kush", "k")
+            with self.assertRaises(ValueError):
+                self.mod.promote_note(vault, note_id, shared, "Kush", "other")
+
+    def test_signals_keep_quotes_and_backslashes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            text = open(self.lesson(tmp, signals=['open "C:\\x" failed']), encoding="utf-8").read()
+            self.assertIn(r'  - "open \"C:\\x\" failed"', text)
+
+    def test_init_shared_writes_the_pointer_hooks_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shared, cfg = os.path.join(tmp, "Brain"), os.path.join(tmp, "cfg")
+            self.mod.init_shared(shared, cfg)
+            self.assertTrue(os.path.isfile(os.path.join(shared, "00-MOC.md")))
+            self.assertEqual(open(os.path.join(cfg, "agent-team-brain"), encoding="utf-8").read().strip(), os.path.abspath(shared))
+            self.assertEqual(self.mod.lint_vault(shared)["errors"], [])
+
     def test_cli_lint_positional_dir_and_merge_flag(self):
         script_path = os.path.join(ROOT, "skills", "obsidian-second-brain", "scripts", "obsidian_distill.py")
         proc_create = subprocess.run(

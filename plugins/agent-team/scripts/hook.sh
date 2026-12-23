@@ -2,6 +2,7 @@
 # Picks the hook kernel built for this machine and hands the event over.
 #
 #   bash hook.sh <EventName>   payload on stdin; the kernel's answer passes through
+#   bash hook.sh recall [--json] <words>   search the second brain by hand
 #   bash hook.sh --check       exit 0 when the kernel runs here, else 1 + reason
 #
 # Runs on every tool call, so it must not fork: the platform comes from bash's
@@ -42,5 +43,10 @@ if [ "${1:-}" = "--check" ]; then
 fi
 
 # A copied install can lose the executable bit; --check restores it.
-[ -x "$BIN" ] || exit 0
-exec "$BIN" "$1"
+if [ ! -x "$BIN" ]; then
+  [ "${1:-}" = "recall" ] || exit 0
+  # Whoever asked must not read silence as "no lesson".
+  echo "recall unavailable, search docs/brain/ by hand: no kernel at $BIN" >&2
+  exit 1
+fi
+exec "$BIN" "$@"
