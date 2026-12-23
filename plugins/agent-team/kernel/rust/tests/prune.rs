@@ -36,6 +36,12 @@ fn a_prune_that_would_drop_the_other_sides_worktree_is_refused() {
         "git status && git --no-pager worktree prune 2>&1 | tail -3".to_string(),
         "ls\nLANG=C /usr/bin/git -c core.quotePath=false worktree prune".to_string(),
         "(git.exe worktree prune)".to_string(),
+        // A subshell's `cd` ends with it.
+        "(cd / && ls); git worktree prune".to_string(),
+        "x=$(cd / && pwd); git worktree prune".to_string(),
+        "LOG=$(mktemp); git worktree prune > \"$LOG\"".to_string(),
+        "D=$(mktemp -d); (cd \"$D\" && ls); git worktree prune".to_string(),
+        "R=/some/repo; git -C \"$R\" worktree prune".to_string(),
     ] {
         let message = verdict(&env, &command, &env.proj).unwrap_or_else(|| panic!("{command}"));
         assert!(message.contains("git worktree remove"), "{message}");
@@ -57,6 +63,13 @@ fn a_dry_run_and_a_mere_mention_pass() {
         "git worktree prune -n",
         "git worktree prune --dry-run",
         "git worktree prune -vn",
+        "git worktree prune -h",
+        "git worktree prune --help",
+        "cat > notes.md <<'END-OF'\ngit worktree prune\nEND-OF",
+        "cat <<A <<-\"B C\"\none\nA\ngit worktree prune\n\tB C\necho done",
+        // A temporary repository is not this one.
+        "cd \"$(mktemp -d)\" && git init -q && git worktree prune",
+        "T=$(mktemp -d); git -C \"$T\" init -q; git -C \"$T\" worktree prune",
         "git worktree list",
         "git worktree add ../prune",
         "git commit -m \"never run git worktree prune; it breaks\"",

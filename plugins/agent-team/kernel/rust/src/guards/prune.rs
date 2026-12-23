@@ -29,18 +29,33 @@ pub fn judge(command: &str, cwd: &Path, translate: Translate) -> Option<String> 
     if !command.contains("prune") {
         return None;
     }
-    let mut dir = cwd.to_path_buf();
+    // A repository made in a temporary directory is not the one worked in. Any
+    // other unknown directory counts as the current one.
+    let temporary = |to: &str| to.contains('$') && command.contains("mktemp");
+    let mut dir = Some(cwd.to_path_buf());
+    let mut outer = Vec::new();
     for words in commands(&without_heredocs(command)) {
+        // A subshell's `cd` ends with it.
+        match words.first().map(String::as_str) {
+            Some("(") => outer.push(dir.clone()),
+            Some(")") => dir = outer.pop().unwrap_or(dir),
+            _ => {}
+        }
         let mut words = words.iter().map(String::as_str).skip_while(|w| leads_in(w));
         let program = words.next().unwrap_or("");
         match program.rsplit(['/', '\\']).next().unwrap_or("") {
             "cd" => {
                 if let Some(to) = words.next() {
-                    dir = resolve(&dir, to, translate).unwrap_or(dir);
+                    dir = (!temporary(to)).then(|| {
+                        let from = dir.unwrap_or_else(|| cwd.to_path_buf());
+                        resolve(&from, to, translate).unwrap_or(from)
+                    });
                 }
             }
             "git" | "git.exe" => {
-                let lost = pruned_in(words, &dir, translate)
+                let lost = dir
+                    .as_ref()
+                    .and_then(|dir| pruned_in(words, dir, &temporary, translate))
                     .map(|git| at_risk(&common_dir(&git), translate))
                     .unwrap_or_default();
                 if !lost.is_empty() {
@@ -79,6 +94,7 @@ fn leads_in(word: &str) -> bool {
 fn pruned_in<'a>(
     mut words: impl Iterator<Item = &'a str>,
     cwd: &Path,
+    temporary: &dyn Fn(&str) -> bool,
     translate: Translate,
 ) -> Option<PathBuf> {
     let mut dir = cwd.to_path_buf();
@@ -87,6 +103,9 @@ fn pruned_in<'a>(
         match words.next()? {
             "-C" => {
                 let to = words.next()?;
+                if temporary(to) {
+                    return None;
+                }
                 dir = resolve(&dir, to, translate).unwrap_or(dir);
             }
             "--git-dir" => named = resolve(&dir, words.next()?, translate),
@@ -103,7 +122,8 @@ fn pruned_in<'a>(
         }
     }
     let dry = |w: &str| {
-        w == "--dry-run" || (w.starts_with('-') && !w.starts_with("--") && w.contains('n'))
+        matches!(w, "--dry-run" | "--help")
+            || (w.starts_with('-') && !w.starts_with("--") && w.contains(['n', 'h']))
     };
     if words.next()? != "prune" || words.any(dry) {
         return None;
@@ -176,25 +196,33 @@ fn without_heredocs(command: &str) -> String {
     while let Some(line) = lines.get(next) {
         kept.push(*line);
         next += 1;
-        let Some(end) = heredoc_end(line) else {
-            continue;
-        };
-        // Without its end line it was not a here-document (`1<<n`).
-        if let Some(at) = lines[next..].iter().position(|l| l.trim_start() == end) {
-            next += at + 1;
+        for end in heredoc_ends(line) {
+            // Without its end line it was not a here-document (`1<<n`).
+            if let Some(at) = lines[next..].iter().position(|l| l.trim_start() == end) {
+                next += at + 1;
+            }
         }
     }
     kept.join("\n")
 }
 
-fn heredoc_end(line: &str) -> Option<&str> {
-    let (_, after) = line.split_once("<<")?;
-    let after = after.strip_prefix('-').unwrap_or(after).trim_start();
-    let after = after.trim_start_matches(['\'', '"', '\\']);
-    let len = after
-        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .unwrap_or(after.len());
-    Some(&after[..len]).filter(|w| !w.is_empty())
+/// The end words of the here-documents a line opens, in order.
+fn heredoc_ends(line: &str) -> Vec<&str> {
+    // `<<<` opens a here-string, which has no body.
+    let opened = line.split("<<").skip(1).filter(|o| !o.starts_with('<'));
+    opened
+        .filter_map(|after| {
+            let after = after.strip_prefix('-').unwrap_or(after).trim_start();
+            let word = match after.chars().next()? {
+                quote @ ('\'' | '"') => after[1..].split(quote).next()?,
+                _ => after
+                    .trim_start_matches('\\')
+                    .split(|c: char| c.is_whitespace() || ";|&<>()".contains(c))
+                    .next()?,
+            };
+            Some(word).filter(|w| !w.is_empty())
+        })
+        .collect()
 }
 
 /// The simple commands of a shell line, each as its words. Quoted text stays
@@ -218,8 +246,14 @@ fn commands(line: &str) -> Vec<Vec<String>> {
                 all.push(Vec::new());
             }
             ' ' | '\t' | '\r' => end_word(&mut all, &mut word),
-            ';' | '|' | '&' | '\n' | '(' | ')' | '`' => {
+            ';' | '|' | '&' | '\n' | '`' => {
                 end_word(&mut all, &mut word);
+                all.push(Vec::new());
+            }
+            // Subshell bounds stand as commands of their own.
+            '(' | ')' => {
+                end_word(&mut all, &mut word);
+                all.push(vec![c.to_string()]);
                 all.push(Vec::new());
             }
             c => word.get_or_insert_default().push(c),

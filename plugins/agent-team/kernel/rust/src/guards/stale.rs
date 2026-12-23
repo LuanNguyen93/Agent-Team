@@ -66,7 +66,13 @@ fn integration_branch(root: &Path, common: &Path) -> Option<String> {
 /// checkout's.
 fn configured(root: &Path, common: &Path) -> Option<String> {
     let read = |dir: &Path| {
-        let text = std::fs::read(dir.join(".agent-team.json")).ok()?;
+        let path = dir.join(".agent-team.json");
+        // The repository's author chose this file: it may link to an endless one.
+        let about = std::fs::metadata(&path).ok()?;
+        if !about.is_file() || about.len() > 1 << 20 {
+            return None;
+        }
+        let text = std::fs::read(path).ok()?;
         let config: serde_json::Value = serde_json::from_slice(&text).ok()?;
         config["integrationBranch"].as_str().map(str::to_string)
     };

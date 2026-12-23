@@ -152,20 +152,38 @@ fn an_edit_older_than_a_day_is_not_mentioned() {
     assert!(env.run(PRE, &edit("two", &file)).silent());
 }
 
+/// Parallel subagents write to their parent's list at the same time.
 #[test]
-fn a_session_keeps_its_200_latest_paths() {
+fn simultaneous_edits_of_one_session_are_all_kept() {
     let env = repo("main");
-    for n in 0..203 {
-        env.run(PRE, &edit("one", &env.proj.join(format!("f{n}"))));
+    std::thread::scope(|scope| {
+        for n in 0..24 {
+            let env = &env;
+            scope.spawn(move || env.run(PRE, &edit("one", &env.proj.join(format!("f{n}")))));
+        }
+    });
+    for n in 0..24 {
+        let note = said(&env, "two", &env.proj.join(format!("f{n}")));
+        assert!(note.contains(&format!("edited f{n} ")), "f{n}: {note}");
     }
-    env.run(PRE, &edit("one", &env.proj.join("f100")));
+}
+
+#[test]
+fn a_long_list_is_cut_to_its_200_latest_paths() {
+    let env = repo("main");
+    env.run(PRE, &edit("one", &env.proj.join("f0")));
+    let line = fs::read_to_string(touched(&env, "one")).unwrap();
+    let long: String = (0..3000)
+        .map(|n| line.replace("f0", &format!("f{n}")))
+        .collect();
+    fs::write(touched(&env, "one"), long).unwrap();
+
+    env.run(PRE, &edit("one", &env.proj.join("last")));
 
     let kept = fs::read_to_string(touched(&env, "one")).unwrap();
     assert_eq!(kept.lines().count(), 200);
-    assert!(
-        !kept.contains("\tf2\n") && kept.contains("\tf3\n"),
-        "{kept}"
-    );
+    assert!(kept.contains("\tlast\n") && kept.contains("\tf2999\n"));
+    assert!(!kept.contains("\tf2800\n"), "{kept}");
 }
 
 #[test]
@@ -405,4 +423,15 @@ fn a_program_that_does_not_answer_in_time_is_killed() {
     prompt.arg("--build-info").stdin(Stdio::null());
     let answer = answer_within(&mut prompt, Duration::from_secs(20)).unwrap();
     assert!(answer.contains("srcHash"), "{answer}");
+}
+
+/// Whoever wrote the repository chose this file, links included.
+#[cfg(unix)]
+#[test]
+fn a_configuration_that_is_not_an_ordinary_file_is_not_read() {
+    let env = behind("uat", 50);
+    std::os::unix::fs::symlink("/dev/zero", env.proj.join(".agent-team.json")).unwrap();
+    let asked = std::time::Instant::now();
+    started(&env, &[]);
+    assert!(asked.elapsed() < Duration::from_secs(1));
 }
