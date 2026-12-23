@@ -87,6 +87,7 @@ Tested on the CLI, not in the IDE. See
 | `/ship` | Gates, review, verification, an atomic commit, then push, PR and merge as far as your `CLAUDE.md` says |
 | `/stack-init` | Detect the stack and record its gate commands |
 | `/pulse [daily\|weekly]` | Generate multi-job daily/weekly progress report & copy-paste standups |
+| `/takeover [session]` | Go on with work another session was cut off from, for example by a usage limit |
 | `/upgrade` | Update Claude Code, Antigravity (if present) and Codex, and report each; run from the repository, it gates first |
 | `/agent-team:review-panel` | Multi-lens review with adversarial verification (workflow) |
 
@@ -227,6 +228,13 @@ Windows and WSL on the same folder needs no re-explaining. Each turn leaves a
 record in `.git/agent-team/handoff`, which includes what you typed; a new
 session and a later prompt get a short note about the others. To read the last
 week's records in full, run `bash <plugin>/scripts/hook.sh handoff [--json]`.
+
+When a session is cut off, for example by a usage limit, its record keeps the
+request, how far it got and why it stopped. Open another tool that still has
+quota (Claude Code on the other side, or Antigravity) in the same project and run
+`/takeover`. It checks the code, says what is left and goes on; the first
+session is told when it comes back. It needs the same disk: another machine or a
+VM with its own disk sees none of this.
 
 ## Agent teams
 

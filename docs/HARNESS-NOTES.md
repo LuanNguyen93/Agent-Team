@@ -387,3 +387,13 @@ Probed on 2026-12-23.
   `sdk-cli` for `claude -p`.
 
 See `docs/adr/0011-session-handoff-through-the-git-directory.md`.
+
+## 21. A usage limit ends a turn with `StopFailure`, not `Stop`
+
+Observed on Claude Code 2.1.302 on 2026-12-23, on an account whose weekly limit
+was used up: `claude -p` ran `StopFailure`, then `SessionEnd`, and never `Stop`.
+The payload has `error: "rate_limit"`. Its `last_assistant_message` is the
+harness's own text ("You've hit your weekly limit · resets Dec 26, 11pm"), not
+what the model last said. The documentation says the same for every API error,
+and that the hook's output and exit code are ignored. So `StopFailure` can only
+leave a record (ADR-0013).

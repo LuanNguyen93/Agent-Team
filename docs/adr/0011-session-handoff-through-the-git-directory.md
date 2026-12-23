@@ -33,7 +33,6 @@ starts with explaining the work again. Both see the project's `.git` directory.
   `.git/agent-team/handoff`. It is local and never pushed.
 - A record is what a session said, not what is true now. Readers are told to
   check the current code.
-- A turn that ends without a `Stop` (interrupted, or the process is killed)
-  is recorded only with the next one that does.
-- Antigravity sessions are not recorded.
+- A turn that ends without a `Stop` was not recorded until ADR-0013.
+- Antigravity sessions are recorded since 0.14.0.
 - Another machine, such as a Mac, is not covered.
