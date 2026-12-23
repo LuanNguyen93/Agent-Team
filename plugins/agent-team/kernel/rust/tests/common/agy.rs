@@ -67,3 +67,20 @@ impl Env {
         p
     }
 }
+
+pub fn step(kind: &str, content: &str) -> Value {
+    json!({"step_index": 0, "source": "MODEL", "type": kind, "status": "DONE",
+        "created_at": "2026-12-01T00:00:00Z", "content": content})
+}
+
+pub fn asked(text: &str) -> Value {
+    let content = format!(
+        "<USER_REQUEST>\n{text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n\
+         The current local time is noon.\n</ADDITIONAL_METADATA>"
+    );
+    step("USER_INPUT", &content)
+}
+
+pub fn said(text: &str) -> Value {
+    step("PLANNER_RESPONSE", text)
+}

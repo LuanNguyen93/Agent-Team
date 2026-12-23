@@ -5,6 +5,7 @@
 use super::handoff::{clip, now, read_turn, request_of, Log, Said, Turn};
 use crate::payload::Payload;
 use serde_json::{json, Value};
+use std::path::Path;
 
 const REQUEST_CHARS: usize = 4000;
 const SAID_CHARS: usize = 300;
@@ -19,18 +20,24 @@ fn headless() -> bool {
 /// to read, so the request is not counted twice.
 pub fn on_prompt(p: &Payload) {
     if p.agent_id().is_none() && !headless() {
-        begin(p);
+        begin(p, p.prompt(), p.transcript(), None);
     }
 }
 
-fn begin(p: &Payload) -> Option<()> {
+/// Either harness's turn start: `typed` is its prompt, without any wrapping.
+pub(super) fn begin(
+    p: &Payload,
+    typed: &str,
+    transcript: Option<&Path>,
+    harness: Option<&str>,
+) -> Option<()> {
     let log = Log::open(p)?;
     let said = log.said();
     // An injected prompt asks nothing new.
-    let request = request_of(p.prompt()).or_else(|| known(&log.old, &said))?;
+    let request = request_of(typed).or_else(|| known(&log.old, &said))?;
     let open = json!({"request": clip(&request, REQUEST_CHARS), "at": now()});
     let reply = log.old["reply"].as_str().unwrap_or("").to_string();
-    log.save(p, said, &reply, p.transcript(), None, Some(open))
+    log.save(p, said, &reply, transcript, harness, Some(open))
 }
 
 /// The request already on record: the open turn's, else the last one.
@@ -58,16 +65,32 @@ fn cut_off(p: &Payload) -> Option<()> {
     let request = started
         .or(turn.request)
         .or_else(|| said.latest().map(str::to_string))?;
-    let mut open = json!({
-        "request": clip(&request, REQUEST_CHARS),
-        "at": log.old["open"]["at"].as_u64().unwrap_or_else(now),
-        "why": Some(p.error()).filter(|e| !e.is_empty()).unwrap_or("unknown"),
-        // The harness's error text, not a reply of the model's.
-        "said": clip(p.last_reply(), SAID_CHARS),
-    });
-    if !turn.progress.is_empty() {
-        open["progress"] = json!(clip(&turn.progress, PROGRESS_CHARS));
-    }
+    let why = Some(p.error()).filter(|e| !e.is_empty());
+    let why = why.unwrap_or("unknown");
+    // `last_reply` is the harness's error text here, not a reply of the model's.
+    let open = stopped(&log.old, &request, why, p.last_reply(), &turn.progress);
     let reply = log.old["reply"].as_str().unwrap_or("").to_string();
     log.save(p, said, &reply, p.transcript(), None, Some(open))
+}
+
+/// The `open` of a turn that was cut off, in either harness.
+pub(super) fn stopped(
+    old: &Value,
+    request: &str,
+    why: &str,
+    harness_said: &str,
+    progress: &str,
+) -> Value {
+    let mut open = json!({
+        "request": clip(request, REQUEST_CHARS),
+        "at": old["open"]["at"].as_u64().unwrap_or_else(now),
+        "why": why,
+    });
+    if !harness_said.is_empty() {
+        open["said"] = json!(clip(harness_said, SAID_CHARS));
+    }
+    if !progress.is_empty() {
+        open["progress"] = json!(clip(progress, PROGRESS_CHARS));
+    }
+    open
 }

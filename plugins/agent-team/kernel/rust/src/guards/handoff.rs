@@ -206,9 +206,11 @@ impl Log {
 pub(super) fn prune(dir: &Path) {
     for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = file.path();
-        let ours = path
-            .extension()
-            .is_some_and(|e| ["json", "tmp", "touched"].iter().any(|o| e == *o));
+        let ours = path.extension().is_some_and(|e| {
+            ["json", "tmp", "touched", "taken", "told"]
+                .iter()
+                .any(|o| e == *o)
+        });
         let modified = file.metadata().and_then(|m| m.modified());
         if ours && modified.is_ok_and(|m| m.elapsed().is_ok_and(|age| age > KEPT)) {
             let _ = std::fs::remove_file(path);

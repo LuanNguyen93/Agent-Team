@@ -17,6 +17,7 @@ pub mod subagent;
 mod taken;
 pub mod takeover;
 pub mod tier;
+pub mod told;
 pub mod touched;
 mod unfinished;
 

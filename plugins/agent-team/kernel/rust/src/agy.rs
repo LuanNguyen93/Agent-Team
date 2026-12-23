@@ -44,7 +44,7 @@ fn answer(event: &str, raw: &[u8]) -> Option<Value> {
     match event {
         "PreToolUse" => pre_tool(&call),
         "PostToolUse" => post_tool(&call),
-        "PreInvocation" => pre_invocation(&call),
+        "PreInvocation" => pre_invocation(&call, &raw),
         "SessionStart" => session_start(&call),
         // Never says anything: it only leaves a record.
         "Stop" => {
@@ -110,17 +110,23 @@ fn later(state: Option<&State>, call: &Call, notes: impl Iterator<Item = String>
     }
 }
 
-fn pre_invocation(call: &Call) -> Option<Value> {
+fn pre_invocation(call: &Call, raw: &Value) -> Option<Value> {
     let state = State::locate();
     let state = state.as_ref();
     let mut notes = state
         .and_then(|s| Queue::of(s, &call.conversation))
         .map(|q| q.drain())
         .unwrap_or_default();
+    let on = crate::Switches::read();
+    // Every call: a turn can go on after a limit without a new prompt. And
+    // before the new turn is recorded, since telling closes the old one.
+    notes.extend(crate::taken_over(&call.payload, on));
     // Claude's UserPromptSubmit, which a subagent never gets.
     if call.starts_turn && call.payload.agent_id().is_none() {
-        let on = crate::Switches::read();
         notes.extend(crate::prompted(&call.payload, state, on));
+    }
+    if call.starts_turn {
+        handoff_agy::on_turn(&call.payload, raw);
     }
     (!notes.is_empty()).then(|| {
         let message = notes.join("\n\n");
