@@ -67,9 +67,8 @@ which still hold work. Run it from outside that worktree:
 "${CLAUDE_PLUGIN_ROOT}/scripts/worktree.sh" clean <path> --yes
 ```
 
-It refuses a worktree with work saved nowhere else or used by another session,
-and says why. Settle that reason; do not reach for `git worktree remove` or
-`--force`. Ignored files such as build output go with the folder.
+It says why when it refuses: settle that, do not reach for `git worktree
+remove`. Ignored files such as build output go with the folder.
 
 Leave other worktrees alone unless the user asks. `worktree.sh list` shows them.
 
