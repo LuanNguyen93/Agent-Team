@@ -10,6 +10,7 @@ pub mod handoff_notes;
 pub mod heavy_load;
 pub mod prune;
 pub mod recall;
+pub mod stale;
 pub mod subagent;
 pub mod tier;
 pub mod touched;

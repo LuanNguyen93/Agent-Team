@@ -6,7 +6,9 @@ mod common;
 use common::Env;
 use serde_json::{json, Value};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime};
 
 const PRE: &str = "PreToolUse";
@@ -196,4 +198,81 @@ fn the_skip_flag_stops_recording_and_notes() {
 
     env.run(PRE, &edit("one", &file));
     assert!(env.run_env(PRE, &edit("two", &file), &skip).silent());
+}
+
+fn git(dir: &Path, args: &[&str], stdin: &str) {
+    let mut child = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    input.write_all(stdin.as_bytes()).unwrap();
+    drop(input);
+    assert!(child.wait().unwrap().success(), "git {args:?}");
+}
+
+/// `proj` on `main`, with `refs/remotes/origin/<branch>` `ahead` commits on.
+fn behind(branch: &str, ahead: usize) -> Env {
+    let env = Env::new();
+    git(&env.proj, &["init", "-q", "-b", "main"], "");
+    let commit =
+        |name: &str| format!("commit {name}\ncommitter t <t@t> 1700000000 +0000\ndata 0\n");
+    let remote = format!("refs/remotes/origin/{branch}");
+    let mut stream = commit("refs/heads/main\nmark :1");
+    for n in 0..ahead {
+        stream.push_str(&commit(&remote));
+        if n == 0 {
+            stream.push_str("from :1\n");
+        }
+    }
+    git(&env.proj, &["fast-import", "--quiet"], &stream);
+    env
+}
+
+fn started(env: &Env, vars: &[(&str, &str)]) -> String {
+    let mut all = vec![("CLAUDE_PLUGIN_ROOT", "/plug")];
+    all.extend_from_slice(vars);
+    let out = env.run_env("SessionStart", &json!({"session_id": "me"}), &all);
+    assert_eq!(out.code, 0, "stderr: {}", out.stderr);
+    out.stdout
+}
+
+#[test]
+fn a_checkout_50_commits_behind_is_told_at_session_start() {
+    let note = started(&behind("develop", 50), &[]);
+
+    for part in [
+        "50 commits behind origin/develop",
+        "bash \"/plug/scripts/worktree.sh\" new <branch>",
+        "merge origin/develop before testing",
+    ] {
+        assert!(note.contains(part), "{part}: {note}");
+    }
+    assert!(note.lines().count() <= 2, "{note}");
+    assert_eq!(started(&behind("develop", 49), &[]), "");
+}
+
+#[test]
+fn skipping_handoffs_keeps_the_note_and_skipping_parallel_drops_it() {
+    let env = behind("develop", 50);
+
+    let skip_handoff = [("AGENT_TEAM_SKIP_HANDOFF", "1")];
+    assert!(started(&env, &skip_handoff).contains("commits behind"));
+    assert_eq!(started(&env, &[("AGENT_TEAM_SKIP_PARALLEL", "1")]), "");
+}
+
+#[test]
+fn the_note_follows_what_other_sessions_did() {
+    let env = behind("develop", 50);
+    env.run(
+        "Stop",
+        &json!({"session_id": "other", "last_assistant_message": "done it"}),
+    );
+
+    let note = started(&env, &[]);
+
+    let (records, stale) = (note.find("done it"), note.find("commits behind"));
+    assert!(records.is_some() && records < stale, "{note}");
 }
