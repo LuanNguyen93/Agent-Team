@@ -117,7 +117,11 @@ fn a_session_starts_with_what_the_others_did_and_a_subagent_does_not() {
         .expect("a system message");
     assert!(text.contains("add the login page"), "{text}");
     assert!(!text.contains("CLAUDE_PLUGIN_ROOT"), "{text}");
-    assert_eq!(start(&env, ROOT, &[]), json!({}), "said once");
+    assert_eq!(
+        env.told_env(ROOT, 0, &[]),
+        "",
+        "not again at the first turn"
+    );
 }
 
 #[test]

@@ -134,7 +134,7 @@ fn the_refusal_says_where_the_override_has_to_be_set() {
     let message = verdict(&env, "git worktree prune", &env.proj).unwrap();
 
     for part in [
-        "AGENT_TEAM_ALLOW_PRUNE=1 in the environment Claude Code starts with",
+        "AGENT_TEAM_ALLOW_PRUNE=1 in the environment this session starts with",
         "a prefix on the command has no effect",
     ] {
         assert!(message.contains(part), "{part}: {message}");

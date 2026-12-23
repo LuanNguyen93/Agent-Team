@@ -36,67 +36,128 @@ pub fn on_stop(p: &Payload) {
 }
 
 fn record(p: &Payload) -> Option<()> {
-    let name = file_name(p.session(), "json")?;
-    let (dir, git) = locate()?;
-    let records = State::at(dir.clone())?;
-    // The last record says how far the transcript has been read.
-    let old: Value = records
-        .read(&name)
-        .and_then(|r| serde_json::from_str(&r).ok())
-        .unwrap_or_default();
-    let mut first = old["first"].as_str().unwrap_or("").to_string();
-    let mut requests = strings(&old["requests"]);
-    let mut offset = old["offset"].as_u64().unwrap_or(0);
+    let log = Log::open(p)?;
+    let mut said = log.said();
     if let Some(transcript) = p.transcript() {
-        // Shorter than what was read: the file was replaced.
-        if std::fs::metadata(transcript).is_ok_and(|m| m.len() < offset) {
-            offset = 0;
-            requests.clear();
-        }
+        said.rewind_if_replaced(transcript);
         let (mut scripted, mut asked) = (false, false);
         // Tool results are the bulk of the file and hold no request.
         let wanted = |l: &str| {
             (l.contains("\"user\"") && !l.contains("\"tool_result\""))
                 || l.contains("\"queued_command\"")
         };
-        let read = records_from(transcript, offset, wanted, |r| {
+        let read = records_from(transcript, said.offset, wanted, |r| {
             scripted |= is_scripted(r);
-            let Some(request) = typed_request(r) else {
-                return;
-            };
-            let request = clip(&request, REQUEST_CHARS);
-            if first.is_empty() {
-                first.clone_from(&request);
-            }
-            requests.push(request);
-            asked = true;
-            if requests.len() > KEPT_REQUESTS {
-                requests.remove(0);
+            if let Some(request) = typed_request(r) {
+                said.ask(&request);
+                asked = true;
             }
         });
-        offset = read.unwrap_or(offset);
+        said.offset = read.unwrap_or(said.offset);
         // A headless run would crowd out the person's own sessions.
         if scripted && !asked {
             return None;
         }
     }
-    if requests.is_empty() && p.last_reply().trim().is_empty() {
-        return None;
+    log.save(p, said, p.last_reply(), p.transcript(), None)
+}
+
+/// What a session's transcript has said up to byte `offset`.
+pub(super) struct Said {
+    first: String,
+    requests: Vec<String>,
+    pub offset: u64,
+}
+
+impl Said {
+    /// Shorter than what was read: the file was replaced.
+    pub fn rewind_if_replaced(&mut self, transcript: &Path) {
+        if std::fs::metadata(transcript).is_ok_and(|m| m.len() < self.offset) {
+            self.offset = 0;
+            self.requests.clear();
+        }
     }
-    let body = json!({
-        "session": p.session(),
-        "updated": now(),
-        "env": environment(),
-        "cwd": p.cwd(),
-        "branch": branch(&git),
-        "first": first,
-        "requests": requests,
-        "reply": clip(p.last_reply(), REPLY_CHARS),
-        "transcript": p.transcript(),
-        "offset": offset,
-    });
-    prune(&dir);
-    records.write(&name, &body.to_string()).then_some(())
+
+    pub fn ask(&mut self, request: &str) {
+        let request = clip(request, REQUEST_CHARS);
+        if self.first.is_empty() {
+            self.first.clone_from(&request);
+        }
+        self.requests.push(request);
+        if self.requests.len() > KEPT_REQUESTS {
+            self.requests.remove(0);
+        }
+    }
+}
+
+/// One session's record on disk, whichever harness ran it.
+pub(super) struct Log {
+    name: String,
+    dir: PathBuf,
+    git: PathBuf,
+    records: State,
+    /// The last record, which says how far the transcript has been read.
+    pub old: Value,
+}
+
+impl Log {
+    pub fn open(p: &Payload) -> Option<Self> {
+        let name = file_name(p.session(), "json")?;
+        let (dir, git) = locate()?;
+        let records = State::at(dir.clone())?;
+        let old: Value = records
+            .read(&name)
+            .and_then(|r| serde_json::from_str(&r).ok())
+            .unwrap_or_default();
+        Some(Log {
+            name,
+            dir,
+            git,
+            records,
+            old,
+        })
+    }
+
+    pub fn said(&self) -> Said {
+        Said {
+            first: self.old["first"].as_str().unwrap_or("").to_string(),
+            requests: strings(&self.old["requests"]),
+            offset: self.old["offset"].as_u64().unwrap_or(0),
+        }
+    }
+
+    /// `harness` is left out of Claude's records.
+    pub fn save(
+        &self,
+        p: &Payload,
+        said: Said,
+        reply: &str,
+        transcript: Option<&Path>,
+        harness: Option<&str>,
+    ) -> Option<()> {
+        if said.requests.is_empty() && reply.trim().is_empty() {
+            return None;
+        }
+        let mut body = json!({
+            "session": p.session(),
+            "updated": now(),
+            "env": environment(),
+            "cwd": p.cwd(),
+            "branch": branch(&self.git),
+            "first": said.first,
+            "requests": said.requests,
+            "reply": clip(reply, REPLY_CHARS),
+            "transcript": transcript,
+            "offset": said.offset,
+        });
+        if let Some(harness) = harness {
+            body["harness"] = json!(harness);
+        }
+        prune(&self.dir);
+        self.records
+            .write(&self.name, &body.to_string())
+            .then_some(())
+    }
 }
 
 /// Drops records, and writes cut short, that nothing will read again.
