@@ -22,6 +22,7 @@ fn record(p: &Payload, transcript: Option<&str>) -> Option<()> {
     let log = Log::open(p)?;
     let mut said = log.said();
     let mut reply = String::new();
+    let mut asked = false;
     let transcript = transcript.filter(|t| !t.is_empty()).map(Path::new);
     if let Some(transcript) = transcript {
         said.rewind_if_replaced(transcript);
@@ -35,6 +36,7 @@ fn record(p: &Payload, transcript: Option<&str>) -> Option<()> {
                         said.ask(request);
                         // What came before answered an earlier request.
                         reply.clear();
+                        asked = true;
                     }
                 }
                 Some("PLANNER_RESPONSE") if !content.trim().is_empty() => {
@@ -45,7 +47,8 @@ fn record(p: &Payload, transcript: Option<&str>) -> Option<()> {
         });
         said.offset = read.unwrap_or(said.offset);
     }
-    if reply.is_empty() {
+    // The old reply does not answer a new request.
+    if reply.is_empty() && !asked {
         reply = log.old["reply"].as_str().unwrap_or("").to_string();
     }
     log.save(p, said, &reply, transcript, Some(HARNESS))

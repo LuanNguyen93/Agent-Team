@@ -71,15 +71,19 @@ impl Call {
     }
 }
 
-/// Names the project for every guard: the workspace holding `cwd`. Only while
+/// Names the project for every guard: the innermost workspace holding `cwd`. Only while
 /// the process has a single thread.
 fn set_project(raw: &Value, cwd: &str) {
+    std::env::set_var("CLAUDE_PROJECT_DIR", project(raw, cwd));
+}
+
+fn project<'a>(raw: &'a Value, cwd: &'a str) -> &'a str {
     let workspaces = raw["workspacePaths"].as_array().into_iter().flatten();
-    let project = workspaces
+    workspaces
         .filter_map(Value::as_str)
-        .find(|w| holds(w, cwd))
-        .unwrap_or(cwd);
-    std::env::set_var("CLAUDE_PROJECT_DIR", project);
+        .filter(|w| holds(w, cwd))
+        .max_by_key(|w| w.len())
+        .unwrap_or(cwd)
 }
 
 /// Is `path` the workspace or under it? Drive paths differ in case and slashes
@@ -95,7 +99,8 @@ fn holds(workspace: &str, path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::holds;
+    use super::{holds, project};
+    use serde_json::json;
 
     #[test]
     fn a_workspace_holds_what_is_under_it() {
@@ -104,6 +109,13 @@ mod tests {
         assert!(!holds("/w/app", "/w/app2"));
         assert!(!holds("/w/App", "/w/app"));
         assert!(!holds("", "/w/app"));
+    }
+
+    #[test]
+    fn the_deepest_workspace_is_the_project() {
+        let raw = json!({"workspacePaths": ["/w", "/w/app", "/x"]});
+        assert_eq!(project(&raw, "/w/app/src"), "/w/app");
+        assert_eq!(project(&raw, "/y"), "/y");
     }
 
     #[test]

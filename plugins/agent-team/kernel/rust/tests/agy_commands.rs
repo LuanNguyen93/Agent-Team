@@ -54,7 +54,7 @@ fn a_reported_error_is_a_failure() {
         ran(&env, "", "the command could not start");
     }
 
-    ran(&env, "all good", "");
+    exited(&env, 0);
 
     assert!(asks_for_a_lesson(&env));
 }
@@ -65,7 +65,7 @@ fn the_exit_line_printed_further_down_is_the_commands_own_output() {
 
     ran(
         &env,
-        &format!("{TIMES}log:\nCommand exited with code 1.\n"),
+        &format!("{TIMES}Command exited with code 0.\nlog:\nCommand exited with code 1.\n"),
         "",
     );
 
@@ -139,4 +139,43 @@ fn the_brain_switch_silences_a_failure() {
     lesson(&env);
 
     assert_eq!(missing_table(&env, &[("AGENT_TEAM_SKIP_BRAIN", "1")]), "");
+}
+
+/// The openings seen in real results of agy 1.6.1, which put the exit line at
+/// different depths.
+#[test]
+fn the_exit_line_is_found_under_every_opening_seen() {
+    const CUT: &str = "The tool's output was truncated due to being too long. You can find the \
+        full output in a file at file:///C:/x.txt\n\nHere is a preview with the middle of the \
+        output truncated:\n";
+    for opening in ["", "Duration: 12s\n", CUT, &format!("{CUT}Duration: 12s\n")] {
+        let env = Env::new();
+        for _ in 0..3 {
+            ran(
+                &env,
+                &format!("{opening}Command exited with code 1.\nout"),
+                "",
+            );
+        }
+        ran(
+            &env,
+            &format!("{opening}Command exited with code 0.\nout"),
+            "",
+        );
+        assert!(asks_for_a_lesson(&env), "{opening:?}");
+    }
+}
+
+#[test]
+fn a_result_without_an_exit_line_moves_no_streak() {
+    let env = failing_three_times();
+    ran(
+        &env,
+        "Tool is running as a background task with task id: 7",
+        "",
+    );
+    ran(&env, "", "");
+    assert!(!asks_for_a_lesson(&env));
+    exited(&env, 0);
+    assert!(asks_for_a_lesson(&env));
 }

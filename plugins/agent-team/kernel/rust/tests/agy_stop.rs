@@ -100,7 +100,7 @@ fn later_turns_keep_the_first_and_last_three_requests() {
 }
 
 #[test]
-fn a_turn_that_said_nothing_keeps_the_earlier_reply() {
+fn an_earlier_reply_stays_until_there_is_a_new_request() {
     let env = Env::new();
     let t = env.write("t.jsonl", &[asked("one"), said("did one")]);
     stop(&env, &t);
@@ -112,7 +112,7 @@ fn a_turn_that_said_nothing_keeps_the_earlier_reply() {
 
     let r = record(&env);
     assert_eq!(r["requests"], json!(["one", "two"]));
-    assert_eq!(r["reply"], "did one");
+    assert_eq!(r["reply"], "", "it answered the first request");
 }
 
 #[test]

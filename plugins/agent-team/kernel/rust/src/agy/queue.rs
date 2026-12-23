@@ -51,11 +51,14 @@ impl Queue {
         newest
             .iter()
             .filter_map(|note| {
-                // Whoever renames it has it.
-                let mine = note.with_extension(format!("claim-{}", std::process::id()));
-                fs::rename(note, &mine).ok()?;
-                let text = fs::read_to_string(&mine).ok();
-                let _ = fs::remove_file(&mine);
+                // Whoever creates the claim has the note. A rename does not
+                // decide it: on Windows two at once can both succeed. The note
+                // goes before the claim, so a late reader finds nothing.
+                let claim = note.with_extension("claim");
+                fs::File::create_new(&claim).ok()?;
+                let text = fs::read_to_string(note).ok();
+                let _ = fs::remove_file(note);
+                let _ = fs::remove_file(&claim);
                 text.map(|t| clip(&t, MAX_CHARS))
             })
             .collect()
