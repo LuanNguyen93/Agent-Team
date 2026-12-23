@@ -25,6 +25,9 @@ nothing of that turn: the request being worked on was exactly what was lost.
   two tools edit one folder on a wrong guess.
 - **One taker.** `handoff --take` creates `<session>.taken` exclusively. The first
   session is told once when it comes back, so it does not do the work again.
+- **Cut-off work is carried forward.** A person types "continue" while the limit
+  still holds, and a taker can run out too. So a turn that starts over cut-off
+  work, or takes it, keeps what came before it (`open.before`, at most three).
 - **The state of the code is not recorded.** Both see the same folder, so the
   taker reads `git status` and `git diff`, which cannot be out of date.
 - **Approvals are not carried over.** The taker asks again before a merge or
@@ -34,6 +37,8 @@ nothing of that turn: the request being worked on was exactly what was lost.
 
 - With no end recorded, a session may be running or dead. It is listed as such,
   with its last activity, and the taker has to ask.
+- Whether the person stopped a turn is read from its transcript. Windows cannot
+  read one under a WSL home, so there it shows as possibly still running.
 - A longer copy of the request (up to 4,000 characters) sits in `.git`.
 - Whether Antigravity runs `Stop` when its own quota ends is not observed. The
   record from the start of the turn covers the case where it does not.
