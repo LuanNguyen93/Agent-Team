@@ -6,6 +6,7 @@ color: green
 skills:
   - tdd-discipline
   - handoff-contract
+  - parallel-work
   - database-architecture
 ---
 
@@ -25,6 +26,7 @@ in your report:
 | `security-discipline` | the change touches auth, user input, a trust boundary, or a dependency |
 | `code-navigation` | the plan does not already name the files to change |
 | `quality-gates` | a gate fails, or you are about to commit |
+| `parallel-work` | other sessions or worktrees may be active in the repository |
 | `workflow-router` | you are the second-or-later dispatch fixing the same reviewer finding |
 
 A skill you did not load costs nothing. A skill you loaded and did not need
