@@ -351,5 +351,8 @@ Probed on 2026-12-23.
   `compact` were not probed. A resume keeps the session id and the transcript.
 - In the transcript, a record the person typed has `origin.kind: "human"`. A
   message typed mid-turn appears only as a `queued_command` attachment.
+- `promptSource: "sdk"` does not mean headless: the desktop app sets it on what a
+  person types. `entrypoint` tells them apart, `claude-desktop` against
+  `sdk-cli` for `claude -p`.
 
 See `docs/adr/0011-session-handoff-through-the-git-directory.md`.

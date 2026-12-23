@@ -60,7 +60,7 @@ fn record(p: &Payload) -> Option<()> {
                 || l.contains("\"queued_command\"")
         };
         let read = records_from(transcript, offset, wanted, |r| {
-            scripted |= r["promptSource"] == "sdk";
+            scripted |= is_scripted(r);
             let Some(request) = typed_request(r) else {
                 return;
             };
@@ -125,6 +125,14 @@ const INJECTED: [&str; 7] = [
 /// What the person typed, if this transcript record holds it. Tool results,
 /// meta records, compaction summaries, notifications and peer messages share
 /// the user role. A message sent mid-turn is stored as an attachment instead.
+/// A program's run, such as `claude -p`. Not `promptSource: "sdk"`: the desktop
+/// app sets that on what a person types too.
+fn is_scripted(r: &Value) -> bool {
+    r["entrypoint"]
+        .as_str()
+        .is_some_and(|e| e.starts_with("sdk"))
+}
+
 fn typed_request(r: &Value) -> Option<String> {
     let flagged = ["isMeta", "isCompactSummary", "isSidechain"]
         .iter()
@@ -136,8 +144,8 @@ fn typed_request(r: &Value) -> Option<String> {
         }
         _ => return None,
     };
-    // Older and headless sessions record no origin.
-    let scripted = r["promptSource"] == "sdk";
+    // Older sessions record no origin.
+    let scripted = is_scripted(r);
     if flagged || scripted || origin["kind"].as_str().is_some_and(|k| k != "human") {
         return None;
     }

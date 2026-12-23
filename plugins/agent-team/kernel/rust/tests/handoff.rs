@@ -241,7 +241,7 @@ fn a_turn_with_neither_request_nor_reply_is_not_recorded() {
 #[test]
 fn a_headless_run_is_not_recorded() {
     let env = Env::new();
-    let sdk = with(user(json!("scripted")), "promptSource", json!("sdk"));
+    let sdk = with(user(json!("scripted")), "entrypoint", json!("sdk-cli"));
     let t = env.write("a.jsonl", std::slice::from_ref(&sdk));
 
     env.run("Stop", &stop("aaa", &t, "done"));
@@ -249,12 +249,25 @@ fn a_headless_run_is_not_recorded() {
     assert!(!record_path(&env, "aaa").exists());
 }
 
+/// The desktop app drives the CLI through the SDK, so what a person types there
+/// carries `promptSource: "sdk"` as well.
+#[test]
+fn a_request_typed_in_the_desktop_app_is_recorded() {
+    let env = Env::new();
+    let mut request = with(user(json!("fix the invoice")), "promptSource", json!("sdk"));
+    request["entrypoint"] = json!("claude-desktop");
+    request["origin"] = json!({"kind": "human"});
+    let t = env.write("a.jsonl", &[request]);
+    env.run("Stop", &stop("a", &t, "done"));
+    assert_eq!(record(&env, "a")["first"], "fix the invoice");
+}
+
 #[test]
 fn a_headless_turn_does_not_stop_a_persons_session_from_being_recorded() {
     let env = Env::new();
     let t = env.write("a.jsonl", &[typed("one")]);
     env.run("Stop", &stop("aaa", &t, "did one"));
-    let sdk = with(user(json!("scripted")), "promptSource", json!("sdk"));
+    let sdk = with(user(json!("scripted")), "entrypoint", json!("sdk-cli"));
     env.append(&t, &[sdk]);
     env.run("Stop", &stop("aaa", &t, "did the script"));
     assert_eq!(record(&env, "aaa")["reply"], "did one");
