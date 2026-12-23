@@ -161,10 +161,11 @@ Frontier reasoning models (`opus`, `pro`) are expensive and slow. Modern small m
 
 1. **Tiered Model Delegation (`Hydrogen + Flash + Pro` Triad)**:
    - **Triage & Routing**: Always run on `haiku` / `flash_lite` or `--offline` (instant System One).
-   - **Quality Gates, Test Execution & Search Folding (`qa-verifier`)**: Run on `haiku` / `flash`.
-     Running full test suites, wide searches, or verifying exit codes on heavier models wastes ~90% of token budget.
+   - **Quality Gates & Test Execution**: Run deterministically (`run-gates.sh`, the `TaskCompleted` hook) — zero tokens.
+     Running full test suites or verifying exit codes on any model wastes budget a script does not spend.
+   - **Search Folding**: Run on `haiku` / `flash`.
    - **Core TDD Implementation & Planning (`sonnet` / `inherit` -> Gemini 4 Hydrogen `medium`/`high`)**:
-     Handles 80%+ of execution (`analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer`) with fast tool-calling and flat token economics (`$1.50/$7.50`), avoiding Argon/Carbon latency and cost overhead.
+     Handles 80%+ of execution (`analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer`, `qa-verifier`) with fast tool-calling and flat token economics (`$1.50/$7.50`), avoiding Argon/Carbon latency and cost overhead.
    - **Architecture & Strike-2 RCA Debugging (`opus` / `pro` or Hydrogen `xhigh`)**: Reserve `pro` exclusively for `architect` (system boundaries/ADRs) and `debugger` after Two-Strike escalation.
 2. **Selective File Inspection & ACI Context Kernel (`context_kernel.py`)**:
    - Never dump an entire 800-line file into context just to inspect a 20-line function.

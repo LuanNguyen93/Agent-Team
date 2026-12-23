@@ -83,7 +83,9 @@ Tested on the CLI, not in the IDE. See
 | Command | Does |
 |---|---|
 | `/build <request>` | Route through the team at the right depth |
+| `/vibe <idea>` | Throwaway prototype built inline, labelled unreviewed and untested |
 | `/spec <request>` | Planning artifacts only, no code |
+| `/agent-team:research <question>` | Cited answer from the read-only `researcher` agent |
 | `/ship` | Gates, review, verification, an atomic commit, then push, PR and merge as far as your `CLAUDE.md` says |
 | `/stack-init` | Detect the stack and record its gate commands |
 | `/pulse [daily\|weekly]` | Generate multi-job daily/weekly progress report & copy-paste standups |
@@ -118,26 +120,26 @@ sign-off after the PRD.
 `/ship` is user-invocable only — Claude will not decide on its own that the code
 looks ready to commit.
 
-## The twelve agents
+## The thirteen agents
 
 `router` · `analyst` · `pm` · `architect` · `ux-designer` · `planner` · `implementer` ·
 `backend-implementer` · `frontend-implementer` · `reviewer` · `qa-verifier` ·
-`debugger`
+`debugger` · `researcher`
 
 `backend-implementer` and `frontend-implementer` are the parallel split: when a
 change spans both surfaces **and** the plan carries a contract with its error
 cases, they run at the same time, neither waiting for the other.
 
 Each has a role boundary and an explicit list of what it does **not** do.
-`planner` and `reviewer` have Edit and Write removed by configuration rather
-than by instruction.
+`planner`, `reviewer`, `researcher` and `router` have Edit and Write removed by
+configuration rather than by instruction.
 
 See [`docs/AGENTS.md`](docs/AGENTS.md) and [`docs/FLOW.md`](docs/FLOW.md).
 
-## The twenty-nine skills
+## The thirty skills
 
 Doctrine lives in skills so it is defined once rather than duplicated across
-twelve system prompts.
+thirteen system prompts.
 
 `workflow-router` · `brainstorm-grilling` · `artifact-templates` ·
 `tdd-discipline` · `typescript-discipline` · `quality-gates` · `debug-rca` · `design-intelligence` ·
@@ -147,7 +149,7 @@ twelve system prompts.
 `security-discipline` · `market-recon` · `product-launch` · `pr-create` ·
 `pr-description` · `obsidian-second-brain` · `pulse-report` ·
 `database-architecture` · `awesome-design-md` · `kernel-tool-forge` ·
-`parallel-work`
+`parallel-work` · `research-discipline`
 
 `react-performance`, `backend-discipline`, `typescript-discipline` and `ai-engineering` auto-activate on matching paths
 rather than costing context every session.

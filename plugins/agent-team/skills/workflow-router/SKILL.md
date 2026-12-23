@@ -1,7 +1,7 @@
 ---
 name: workflow-router
-description: Classify an incoming request into QUICK, FEATURE, or PROJECT and route it through the matching agent-team pipeline. Use at the start of any build request so planning depth matches the actual size of the work.
-when_to_use: Triggered by /build, or whenever a request could plausibly need more than one agent. Do NOT use for pure questions, code reading, or explanations.
+description: Classify an incoming request into QUICK, FEATURE, or PROJECT and route it through the matching agent-team pipeline, or enter VIBE mode when the user declares a throwaway prototype. Use at the start of any build request so planning depth matches the actual size of the work.
+when_to_use: Triggered by /build or /vibe, when the user asks to vibe, prototype or spike, or whenever a request could plausibly need more than one agent. Do NOT use for pure questions, code reading, or explanations.
 ---
 
 # Workflow router
@@ -11,7 +11,19 @@ and money; under-planning a system produces code nobody can maintain.
 
 ## Classify
 
-Ask three questions in order. The first "yes" sets the tier.
+**First: did the user declare `VIBE`?** It is a mode, not a tier:
+`/agent-team:vibe`, or the words vibe, prototype, spike, throwaway, "quick demo",
+"làm nháp", "bản nháp", "thử nhanh ý tưởng", "demo nhanh". Never infer it from a
+small request. A word that only names a thing is not a declaration: "there is a
+CPU spike", "fix the prototype page" are normal requests. "just try it" or "làm thử đi" about a proposed fix, or inside a
+task, is not a declaration. Unsure whether they want a prototype or the real
+thing? Ask once. If `VIBE` applies, skip the questions below.
+
+**A question is not a build request.** If it needs several files or an outside
+source, dispatch `researcher` (skill `research-discipline`, command
+`/agent-team:research`).
+
+Otherwise ask three questions in order. The first "yes" sets the tier.
 
 1. **Does this need new architecture, data model, or more than one epic?**
    → `PROJECT`
@@ -25,7 +37,18 @@ Signals, when the questions are ambiguous:
 |---|---|---|
 | `QUICK` | bug fix, copy change, dependency bump, rename, single-function tweak | 1 file, < 1 hour |
 | `FEATURE` | new screen, new endpoint, new validation rule, refactor with behaviour change | 2-15 files |
-| `PROJECT` | new app, new service, new subsystem, migration, "build me X from scratch" | many files, needs a shared vocabulary |
+| `PROJECT` | new app, new service, new subsystem, migrating a system or its data to a new shape, "build me X from scratch" | many files, needs a shared vocabulary |
+
+Worked calls, including the ones that look harder than they are:
+
+| Request | Tier | Why |
+|---|---|---|
+| "Fix the double-charge race in the payment retry" | `QUICK` | a bug fix; the risk is high, the planning is not — see "Risk is orthogonal to tier" |
+| "Add a `last_login` column to users" | `QUICK` | one additive column on an existing table — not a new data model, and not the system migration the `PROJECT` row means; still elevated risk, see below |
+| "Reject signups without a company email" | `FEATURE` | one file, but a user can describe the new rule |
+| "Add dark mode" | `FEATURE` | visible behaviour, existing architecture |
+| "Move billing out of the monolith into its own service" | `PROJECT` | new service boundary and data ownership |
+| "Make the app faster" | none yet | no stated problem — low confidence, ask before routing |
 
 **When torn between two tiers, pick the smaller one and say so.** It is cheap to
 escalate mid-flight ("this turned out to need architecture — moving to PROJECT")
@@ -39,7 +62,7 @@ Classification and binary triage decisions MUST be delegated to a cheap, fast mo
   so pass none). No API key needed. It returns the announce line plus
   `CONFIDENCE`, `PARALLEL_SAFE`, and `SUGGESTED_AGENTS`.
 - **CLI script (`--offline` or API)** — `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fast_router.py" --offline --format line "<request>"`
-  runs zero-token deterministic System One classification instantly without an API key; omitting `--offline` calls Gemini Flash when `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set (exit 2 means no key).
+  runs zero-token deterministic System One classification instantly without an API key. It is a rule matcher, so it is built to defer: a request that matches no rule or matches conflicting ones comes back with confidence below 0.80 — treat that as "ask the `router` agent", not as an answer. It often defers on two asks strung together, but not reliably: "Fix login, also SSO" still comes back as a confident `QUICK`. A confident answer from it is still a word-list match, not an understanding; when the tier it names does not fit what you read in the request, trust your reading and say so; omitting `--offline` calls Gemini Flash when `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set (exit 2 means no key).
 
 #### System One Small-Model Decision Matrix
 
@@ -49,18 +72,36 @@ Always route the decision to the smallest cognitive tier that can answer it trut
 |---|---|---|
 | Request tier (`QUICK` / `FEATURE` / `PROJECT`) & `PARALLEL_SAFE` | `haiku` / `flash-lite` / `--offline` | `router` agent or `fast_router.py --offline` |
 | Strike-count & repeated-error loop check (`Strike >= 2`) | Deterministic / `haiku` | `fast_router.py` (`check_strike_loop`) or Error Signature match |
-| Gate runner execution & exit-code pass/fail verification | `haiku` / `flash` | `qa-verifier` agent + `run-gates.sh` |
+| Gate execution & exit-code pass/fail | Deterministic (`0` tokens) | `run-gates.sh`, the `TaskCompleted` hook |
+| Driving the running app, stub-vs-real wire checks, acceptance criteria one by one | `sonnet` | `qa-verifier` |
 | Scope & file-length boundary checks | Deterministic (`0` tokens) | hook kernel (file-length and tier guards), `.agent-team.json` |
 | Feature planning, contract authoring, TDD implementation, code review | `sonnet` / `inherit` (**Gemini 4 Hydrogen** `medium`/`high`) | `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer` |
 | Deep causal RCA (after Strike 2) & system architecture trade-offs | `opus` / `pro` (or **Hydrogen `xhigh`**) | `debugger`, `architect` |
 
 The router's answer is advice. **You** still announce the tier (see "Announce
 the routing"), repeating its first line, because `tier-guard` reads only your
-own text. If confidence is below 0.80, escalate to interactive grilling
+own text. Low confidence escalates in order: an offline
+answer below 0.80 goes to the `router` agent first; only when the `router`
+agent itself answers below 0.80 do you escalate to interactive grilling
 (`brainstorm-grilling`).
 
 
 ## Route
+
+### VIBE
+Build inline: no planning artifacts, no test-first, no `reviewer`, no subagents
+for building. Run it and show the real output, keep secrets out of code, name
+what is faked, and end each result by saying it is an unreviewed, untested
+prototype. No push and no PR - and until it is hardened, the prototype stays
+out of every later push and PR too.
+
+`VIBE` covers only the new files and screens of the idea. It never edits
+elevated-risk code. It never edits an existing line: the only touch on an older
+file is ADDING one line that registers the prototype. It ends, and the normal
+route applies, when the work needs any other change to older code or falls in an
+elevated-risk category, the user asks to build, fix or harden
+properly, or a different piece of work starts. Read `references/vibe.md` first:
+it holds the exact limits and the way to harden.
 
 ### QUICK
 Skip planning artifacts entirely. Go straight to `implementer`. Still write a
@@ -187,19 +228,31 @@ it runs the full gauntlet on top of the standard gate chain, exactly as a
 PROJECT touching the same code would. The size of the diff never downgrades
 that; what the diff touches decides it.
 
+**Risk also picks the reviewer's model.** `reviewer` pins `sonnet`, which is
+right for an ordinary diff. When the change touches an elevated-risk category,
+dispatch `reviewer` with `model: opus` on the Agent call — the override is
+per dispatch and leaves the pin alone — or run `review-panel` when the change
+is also large. A missed defect in that code looks exactly like a clean review,
+so this is the one place where paying for depth is not optional. Say in the
+announce line that you did it: `reviewer on opus — touches session expiry`.
+
 What counts as elevated risk is not enumerated here — the risk-scaling table in
 `quality-gates` → `references/gauntlet.md` is the canonical list, so a category
 added there takes effect for routing without this file being touched.
 
 ## Rules that hold at every tier
 
-- **No code before a plan** — except QUICK, where the plan is a sentence.
+`VIBE` is not a tier. Where it differs, the rule says so.
+
+- **No code before a plan** — except QUICK, where the plan is a sentence, and
+  VIBE, which needs none.
 - **Review runs on fresh context.** The agent that wrote the code cannot review
-  it; it will defend its own choices.
+  it; it will defend its own choices. VIBE skips review, so its output is
+  labelled unreviewed, never done.
 - **Other sessions or worktrees active in the repository?** Load
   `parallel-work` before implementation.
 - **A gate failure stops the line.** Do not patch around a failing test to keep
-  moving. Route to `debugger` instead.
+  moving. Route to `debugger` instead (in VIBE: report the failure as it is).
 
 ## Bound the review/debug cycle
 
@@ -262,6 +315,10 @@ State the tier and why in one line before starting, so the user can correct you
 early:
 
 > `FEATURE` — adds a new user-visible screen but reuses the existing auth model.
+
+For a declared prototype: `` `VIBE` — <why> ``. `tier-guard` does not read this
+line, so after an earlier `FEATURE`/`PROJECT` with no subagent since, it can
+still block one call.
 
 If the user disagrees, take their tier. They know the codebase's future; you
 only see its present.

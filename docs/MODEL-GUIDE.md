@@ -72,36 +72,76 @@ breakdown by skill / subagent / MCP server) and `/context`.
 
 ## What this plugin does, and why
 
-Every agent pins a `model` — none inherits the session. Three pin `opus`
-(`debugger`, `reviewer`, `architect`); the other eight pin `sonnet`.
+Every agent pins a `model` and an `effort` — none inherits the session.
 
-Earlier versions let those eight inherit so the user's `/model` choice governed
-the whole team. That was reversed deliberately: inheritance couples every
-subagent's cost to whatever the session happens to be on, so one forgotten
-`/model` after a Fable session bills the entire pipeline — and `implementer`,
-the heaviest token consumer, is exactly where it lands. A hook cannot catch
-this (hook input does not carry the session model), so the pin is the only
-deterministic guard. The `sonnet` choice follows the decision framework above:
-those eight roles do routine, precisely-specified work whose knowledge lives in
-skills.
+| Tier | Agents | Why |
+|---|---|---|
+| `haiku` | `router` | one three-way classification from a short rule list |
+| `sonnet` | `analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer`, `qa-verifier`, `researcher` | precisely-specified work whose knowledge lives in skills |
+| `opus` | `architect`, `debugger` | reasoning depth changes the result, and failure is silent |
+
+Earlier versions let the sonnet roles inherit so the user's `/model` choice
+governed the whole team. That was reversed deliberately: inheritance couples
+every subagent's cost to whatever the session happens to be on, so one
+forgotten `/model` after a Fable session bills the entire pipeline — and
+`implementer`, the heaviest token consumer, is exactly where it lands. A hook
+cannot catch this (hook input does not carry the session model), so the pin is
+the only deterministic guard.
 
 The cost of the reversal: `/model` now changes only the main conversation. To
 raise the whole team's tier, edit the `model:` lines in
 `plugins/agent-team/agents/` — one line each.
 
-**This is a deliberate departure from Anthropic's subagent guidance**, which is:
+### Two roles where the tier is conditional
+
+- **`reviewer` — `sonnet`, raised to `opus` by risk.** A missed defect looks
+  exactly like a clean review, which argues for `opus`; most diffs are ordinary,
+  which argues against paying for it every time. So the pin stays `sonnet` and
+  `workflow-router` passes `model: opus` on the dispatch when the change touches
+  money, auth, personal data, concurrency or a migration.
+- **`qa-verifier` — `sonnet`.** It was on `haiku` while its job was described as
+  running gates. That part is now a script (`run-gates.sh`, the `TaskCompleted`
+  hook) costing nothing; what the agent still does — drive the app, tell a
+  leftover stub from the real server, check each acceptance criterion — is the
+  judgment a small model gets wrong quietly.
+
+### Effort is pinned too
+
+`architect` and `debugger` run at `xhigh`; `reviewer`, `planner`, `researcher` and the
+three implementers at `high`; `analyst`, `pm`, `ux-designer` and `qa-verifier` at
+`medium`. `router` takes the model default. The pin exists for the same reason
+as the model pin, in the opposite direction: a session left at low effort would
+otherwise hand a shallow pass to the reviewer. Skipped files, tests not run and
+refactors abandoned halfway are effort failures — raise `effort:` before
+raising `model:`.
+
+### Measure before you move a pin
+
+These allocations are reasoned, not yet proven. The behavioural eval answers
+the question with data — pass rate and cost per agent per tier, against seeded
+traps (a missing authorisation check, a gate that cannot run, a weak test
+suite, a misleading symptom):
+
+```bash
+python3 plugins/agent-team/scripts/behavior_eval.py --list
+python3 plugins/agent-team/scripts/behavior_eval.py --models haiku,sonnet,opus --runs 3
+```
+
+It spends real tokens, so it never runs on its own. Move a pin down when the
+smaller tier's pass rate matches the larger one's over at least three runs;
+move it up when it does not. One run per arm is an anecdote.
+
+**The opus pins are a deliberate departure from Anthropic's subagent
+guidance**, which is:
 
 > Start with default settings. Adjust based on task complexity and observed
 > failure patterns rather than preemptively increasing either setting.
 
-The pins are a preemptive increase. The argument for them is that all three
-roles fail *silently* — a missed defect looks exactly like a clean review, a
-confidently wrong root cause looks like a diagnosis, and a bad structural
-decision surfaces months later. "Adjust based on observed failure" assumes you
-observe the failure.
-
-That argument is reasonable, not settled. If you would rather follow the default
-guidance, delete the `model: opus` line from those three files — one line each.
+The argument for them is that both roles fail *silently* — a confidently wrong
+root cause looks like a diagnosis, and a bad structural decision surfaces
+months later. "Adjust based on observed failure" assumes you observe the
+failure. That argument is reasonable, not settled; the eval above is how to
+settle it.
 
 ## Agent teams cost roughly 7x
 

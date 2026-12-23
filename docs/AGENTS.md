@@ -1,67 +1,99 @@
 # Agents
 
-Eleven agents, each with a role boundary. The boundary is the point: an agent that
+Thirteen agents, each with a role boundary. The boundary is the point: an agent that
 absorbs the next role's job breaks the handoff chain that makes the output
 traceable.
 
-| Agent | Consumes | Produces | Model | Tool access |
-|---|---|---|---|---|
-| `analyst` | The raw request | `docs/brief.md` | sonnet | read + write docs |
-| `pm` | brief | `docs/prd.md`, `docs/stories/*.md` | sonnet | read + write docs |
-| `architect` | PRD | `docs/architecture.md`, ADRs, diagrams | **opus** | read + write + bash |
-| `ux-designer` | PRD | `docs/design-system.md`, `docs/ui-spec.md` | sonnet | read + write docs |
-| `planner` | story + architecture | an implementation plan | sonnet | **read-only** |
-| `implementer` | plan | code + tests | sonnet | full |
-| `backend-implementer` | plan + contract | server code + tests | sonnet | full |
-| `frontend-implementer` | plan + contract | client code + tests, stubbed then wired | sonnet | full |
-| `reviewer` | diff + spec | findings by severity | **opus** | **read-only** |
-| `qa-verifier` | the change | gate table + verification evidence | sonnet | read + bash |
-| `debugger` | a failure | root cause + fix | **opus** | read + bash + edit |
+| Agent | Consumes | Produces | Model | Effort | Tool access |
+|---|---|---|---|---|---|
+| `router` | The raw request | tier, confidence, suggested agents | haiku | default | **read-only**, no Agent |
+| `analyst` | The raw request | `docs/brief.md` | sonnet | medium | read + write docs |
+| `pm` | brief | `docs/prd.md`, `docs/stories/*.md` | sonnet | medium | read + write docs |
+| `architect` | PRD | `docs/architecture.md`, ADRs, diagrams | **opus** | xhigh | read + write + bash |
+| `ux-designer` | PRD | `docs/design-system.md`, `docs/ui-spec.md` | sonnet | medium | read + write docs |
+| `researcher` | one question | cited answer, confidence, what was not checked | sonnet | high | **read-only** |
+| `planner` | story + architecture | an implementation plan | sonnet | high | **read-only** |
+| `implementer` | plan | code + tests | sonnet | high | full |
+| `backend-implementer` | plan + contract | server code + tests | sonnet | high | full |
+| `frontend-implementer` | plan + contract | client code + tests, stubbed then wired | sonnet | high | full |
+| `reviewer` | diff + spec | findings by severity | sonnet | high | **read-only** |
+| `qa-verifier` | the change | gate table + verification evidence | sonnet | medium | read + bash |
+| `debugger` | a failure | root cause + fix | **opus** | xhigh | read + bash + edit |
 
-## Why every agent pins a model
+`tests/test_plugin_integrity.py` fails when the Model or Effort column here
+disagrees with an agent's frontmatter, so this table cannot drift silently.
 
-None of the eleven inherits the session's model. Eight pin `sonnet`, because
-inheritance couples the whole team's cost to whatever the session is on — one
-forgotten `/model` after an expensive-model session bills the entire pipeline
-through the heaviest agents. `docs/MODEL-GUIDE.md` carries the full rationale
-and how to raise the tier deliberately.
+## Why every agent pins a model and an effort
 
-Three pin `opus` — the roles where reasoning depth changes the result, not
+None of the thirteen inherits the session's model, and only `router` leaves
+effort at the model default. Ten pin `sonnet`,
+because inheritance couples the whole team's cost to whatever the session is
+on — one forgotten `/model` after an expensive-model session bills the entire
+pipeline through the heaviest agents. The same holds for effort in the other
+direction: a session left on low effort would otherwise hand the reviewer a
+shallow pass. `docs/MODEL-GUIDE.md` carries the full rationale and how to raise
+the tier deliberately.
+
+`router` pins `haiku`: it answers one three-way question from a short rule
+list and its answer is advice the dispatcher checks.
+
+Two pin `opus` — the roles where reasoning depth changes the result, not
 just the prose:
 
 - **`debugger`** — root cause analysis is exactly where a weaker model stops at
   the first plausible theory. A confident wrong diagnosis costs more than no
   diagnosis.
-- **`reviewer`** — it is the safety net, and its failures are silent. A missed
-  defect looks identical to a clean review.
 - **`architect`** — structural decisions are expensive to reverse, and the cost
   lands months later.
 
-The other eight do structured work that the skills already specify: `analyst` asks
+**`reviewer` is `sonnet` by default and `opus` by risk.** It is the safety net
+and its failures are silent, but most diffs do not need the deeper model. When
+a change touches an elevated-risk category (`quality-gates` →
+`references/gauntlet.md`), `workflow-router` dispatches it with `model: opus`
+for that one review.
+
+**`qa-verifier` is `sonnet`, not `haiku`.** Running gates and reading exit
+codes is deterministic work done by `run-gates.sh` and the `TaskCompleted` hook
+at zero tokens. What is left for the agent — driving the app, telling a stub
+from the real server, checking each acceptance criterion — is judgment.
+
+Whether these pins are right is a measurable question:
+`python3 plugins/agent-team/scripts/behavior_eval.py` runs an agent on each
+tier against seeded traps and reports pass rate and cost per tier.
+
+The other sonnet roles do structured work that the skills already specify: `analyst` asks
 questions, `pm` transforms a brief against a template, `ux-designer` applies a
 documented checklist, `planner` reads code and writes it down, the implementers
-execute an approved plan. Putting the knowledge in skills is what makes `sonnet`
+execute an approved plan, `researcher` follows the method for its kind of
+question. Putting the knowledge in skills is what makes `sonnet`
 sufficient — the agent does not have to carry the doctrine in raw capability.
 
 Override any of them per project by copying the agent into `.claude/agents/`,
 or per invocation when spawning.
 
-## Why two agents are read-only
+## Why four agents are read-only
 
-`planner` and `reviewer` set `disallowedTools: Edit, Write, NotebookEdit`:
+`planner`, `reviewer`, `researcher` and `router` set `disallowedTools` to remove
+Edit, Write and NotebookEdit. `researcher` and `router` also lose `Agent`.
 
 - A planner that can edit will start editing instead of producing a plan
   specific enough for someone else to execute.
 - A reviewer that can edit will fix what it finds, which loses the finding and
   removes the human decision point.
+- A researcher that can edit will start fixing what it was asked to explain.
+  The dispatcher decides what to save.
+- A router that can edit or dispatch will start the work it only had to
+  classify.
 
-**This is a strong constraint, not an airtight one.** Both agents keep Bash —
+**This is a strong constraint, not an airtight one.** All four keep Bash —
 `reviewer` needs it to run gates and read git history, `planner` needs it to
-explore the repo — and Bash can write a file through `sed`, a heredoc, or a
-redirect. Both agent bodies forbid this explicitly, and in testing `reviewer`
-declined the escape hatch unprompted when told to fix what it found. If you need
-a hard guarantee rather than a strong default, add a `PreToolUse` deny rule for
-write-shaped Bash commands scoped to these agent types.
+explore the repo, `researcher` to run read-only checks — and Bash can write a
+file through `sed`, a heredoc, or a redirect. The `planner`, `reviewer` and
+`researcher` bodies forbid this explicitly (`router`'s body does not mention
+Bash), and in testing `reviewer` declined the escape hatch unprompted when told
+to fix what it found. If you need a hard guarantee rather than a strong default,
+add a `PreToolUse` deny rule for write-shaped Bash commands scoped to these agent
+types.
 
 ## Why review runs on fresh context
 
@@ -102,7 +134,7 @@ the first, and sets two precedents worth knowing before you open a new one:
 ## Skills per agent
 
 Skills carry the knowledge; agents carry the role. This keeps doctrine defined
-once rather than duplicated across eleven system prompts.
+once rather than duplicated across thirteen system prompts.
 
 | Agent | Skills |
 |---|---|
@@ -110,6 +142,7 @@ once rather than duplicated across eleven system prompts.
 | `pm` | `artifact-templates` |
 | `architect` | `artifact-templates`, `diagram-excalidraw`, `architecture-discipline`, `security-discipline` |
 | `ux-designer` | `design-intelligence`, `artifact-templates` |
+| `researcher` | `research-discipline`, `code-navigation` |
 | `planner` | `architecture-discipline`, `code-navigation` |
 | `implementer` | `tdd-discipline`, `architecture-discipline`, `security-discipline`, `quality-gates`, `code-navigation` (+ `react-performance`, `backend-discipline`, `ai-engineering` via `paths`) |
 | `backend-implementer` | as `implementer`, plus `backend-discipline` always on |

@@ -14,7 +14,7 @@ dispatching context decides what happens next.
 
 **Step 0**: load `workflow-router` via the Skill tool. Apply its **Classify**
 section only: the three questions, the signals table, and "when torn, pick the
-smaller tier". Its Route, budget, and announce sections are instructions for
+smaller tier". `VIBE` is a mode only the user declares: never output it. Its Route, budget, and announce sections are instructions for
 the dispatching context, not for you. Do not act on them.
 
 ## What you do not do
@@ -40,4 +40,5 @@ SUGGESTED_AGENTS: <comma-separated agent names from this plugin>
 
 Only name agents that exist in this plugin: `analyst`, `pm`, `architect`,
 `ux-designer`, `planner`, `implementer`, `backend-implementer`,
-`frontend-implementer`, `reviewer`, `qa-verifier`, `debugger`.
+`frontend-implementer`, `reviewer`, `qa-verifier`, `debugger`,
+`researcher`.

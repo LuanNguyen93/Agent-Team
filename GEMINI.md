@@ -16,8 +16,8 @@ Whenever the user prompts `/build <request>`, `build <request>`, or requests to 
 4. **Model Allocation & Token Discipline (`Hydrogen + Flash + Pro` Triad)**:
    - **Primary Session Model**: Set active model to **Gemini 4 Hydrogen** (`medium` or `high` thinking). All `inherit` agents run on Hydrogen for high-speed, flat-rate (`$1.50/$7.50`) execution without Argon/Carbon overhead.
    - **Tier 0 — Deterministic CLI (`0` tokens)**: `fast_router.py --offline`, `context_kernel.py`, `kernel_forge.py`, `run-gates.sh`.
-   - **Tier 1 — Router / Triage / QA Gate Checks (`flash_lite` & `flash`)**: `router` (`flash_lite`), `qa-verifier` (`flash`), wide search/fetch folding, and diff/log checks.
-   - **Tier 2 — Planning, Core TDD Implementation & Fresh-Context Review (`inherit` -> Gemini 4 Hydrogen)**: `analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, and `reviewer`.
+   - **Tier 1 — Router / Triage (`flash_lite` & `flash`)**: `router` (`flash_lite`), wide search/fetch folding, and diff/log checks. Gate execution is Tier 0 (`run-gates.sh`), not a model.
+   - **Tier 2 — Planning, Core TDD Implementation & Fresh-Context Review (`inherit` -> Gemini 4 Hydrogen)**: `analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `researcher`, `reviewer`, and `qa-verifier` (driving the app and checking acceptance criteria is judgment, not a gate check).
    - **Tier 3 — System Architecture & Strike-2 RCA Escalation (`pro` or Hydrogen `xhigh`)**: Reserved strictly for `architect` (system design/ADRs) and `debugger` (only after Two-Strike repeated failure).
    - Limit handoff reports to 30-60 lines.
    - Query CodeGraph/AST skeleton (`context_kernel.py skeleton` / `prefix-pack`) before reading entire files.

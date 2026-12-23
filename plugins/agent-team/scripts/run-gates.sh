@@ -461,7 +461,11 @@ run_production_readiness_check || exit 1
 
 # 1. Explicit configuration wins.
 if [ -f .agent-team.json ] && command -v node >/dev/null 2>&1; then
-  mapfile -t GATES < <(node -e '
+  # No mapfile: macOS still ships bash 3.2, which does not have it.
+  GATES=()
+  while IFS= read -r g; do
+    [ -n "$g" ] && GATES+=("$g")
+  done < <(node -e '
     try {
       const c = require("./.agent-team.json");
       if (Array.isArray(c.gates)) c.gates.forEach(g => console.log(g));
