@@ -181,7 +181,7 @@ Safe ways:
 - convert them so both sides can read them: bash \"{script}\" repair
 
 If they really are meant to be dropped, the person can set
-AGENT_TEAM_ALLOW_PRUNE=1 in the environment Claude Code starts with. This check
+AGENT_TEAM_ALLOW_PRUNE=1 in the environment this session starts with. This check
 runs outside the command, so a prefix on the command has no effect.",
         count = lost.len(),
         names = some.join(", "),

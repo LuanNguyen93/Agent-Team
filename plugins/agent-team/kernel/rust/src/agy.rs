@@ -20,7 +20,22 @@ use translate::Call;
 pub const NOTHING: &str = "{}";
 
 pub fn run(event: &str, raw: &[u8]) -> String {
+    name_plugin_root();
     answer(event, raw).map_or_else(|| NOTHING.to_string(), |v| v.to_string())
+}
+
+/// Notes name the plugin's scripts. Hooks run in the plugin folder, which
+/// Claude Code would have named. Only while the process has a single thread.
+fn name_plugin_root() {
+    if std::env::var_os("CLAUDE_PLUGIN_ROOT").is_some() {
+        return;
+    }
+    if let Some(here) = std::env::current_dir()
+        .ok()
+        .filter(|d| d.join("scripts/hook.sh").exists())
+    {
+        std::env::set_var("CLAUDE_PLUGIN_ROOT", here);
+    }
 }
 
 fn answer(event: &str, raw: &[u8]) -> Option<Value> {
@@ -29,8 +44,22 @@ fn answer(event: &str, raw: &[u8]) -> Option<Value> {
         "PreToolUse" => pre_tool(&call),
         "PostToolUse" => post_tool(&call),
         "PreInvocation" => pre_invocation(&call),
+        "SessionStart" => session_start(&call),
         _ => None,
     }
+}
+
+/// A subagent already has its task from the session that started it.
+fn session_start(call: &Call) -> Option<Value> {
+    if call.payload.agent_id().is_some() {
+        return None;
+    }
+    let on = crate::Switches::read();
+    let notes = crate::session_started(&call.payload, State::locate().as_ref(), on);
+    (!notes.is_empty()).then(|| {
+        let message = json!({"systemMessage": notes.join("\n\n")});
+        json!({"injectSteps": [{"systemMessage": message}]})
+    })
 }
 
 fn pre_tool(call: &Call) -> Option<Value> {

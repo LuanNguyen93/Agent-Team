@@ -77,7 +77,39 @@ fn set_project(raw: &Value, cwd: &str) {
     let workspaces = raw["workspacePaths"].as_array().into_iter().flatten();
     let project = workspaces
         .filter_map(Value::as_str)
-        .find(|w| !w.is_empty() && Path::new(cwd).starts_with(w))
+        .find(|w| holds(w, cwd))
         .unwrap_or(cwd);
     std::env::set_var("CLAUDE_PROJECT_DIR", project);
+}
+
+/// Is `path` the workspace or under it? Drive paths differ in case and slashes
+/// between the two fields.
+fn holds(workspace: &str, path: &str) -> bool {
+    let plain = |p: &str| match p.as_bytes().get(1) {
+        Some(b':') => p.replace('\\', "/").to_lowercase(),
+        _ => p.to_string(),
+    };
+    let (workspace, path) = (plain(workspace), plain(path));
+    !workspace.is_empty() && Path::new(&path).starts_with(&workspace)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::holds;
+
+    #[test]
+    fn a_workspace_holds_what_is_under_it() {
+        assert!(holds("/w/app", "/w/app"));
+        assert!(holds("/w/app/", "/w/app/src"));
+        assert!(!holds("/w/app", "/w/app2"));
+        assert!(!holds("/w/App", "/w/app"));
+        assert!(!holds("", "/w/app"));
+    }
+
+    #[test]
+    fn drive_paths_ignore_case_and_the_kind_of_slash() {
+        assert!(holds("d:\\Work\\App", "D:/work/app/src"));
+        assert!(!holds("D:\\work\\app", "D:\\work\\app2"));
+        assert!(!holds("C:\\work", "D:\\work"));
+    }
 }

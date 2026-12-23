@@ -196,3 +196,17 @@ fn the_edit_switches_apply() {
     json_of(env.agy("PreToolUse", &other.to_string(), &off));
     assert_eq!(env.told(OTHER), "");
 }
+
+#[test]
+fn the_parallel_switch_silences_the_touched_note() {
+    let env = Env::new();
+    let off = [("AGENT_TEAM_SKIP_PARALLEL", "1")];
+    let edit = common::agy::call("edit_file", serde_json::json!({"Path": "a.rs"}));
+    let theirs = env.other_root("other", edit.clone());
+    env.answer("PreToolUse", &theirs);
+
+    let mine = env.payload(ROOT, edit).to_string();
+    env.agy("PreToolUse", &mine, &off);
+
+    assert_eq!(env.told(ROOT), "");
+}

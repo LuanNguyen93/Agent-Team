@@ -54,6 +54,7 @@ reviewed it and pressed the button, not the tool that typed it.
 See skills/quality-gates/SKILL.md, \"Atomic commits\".
 
 If the user explicitly asked for the attribution, set
-AGENT_TEAM_ALLOW_ATTRIBUTION=1 for that command."
+AGENT_TEAM_ALLOW_ATTRIBUTION=1 in the environment this session starts with. This
+check runs outside the command, so a prefix on the command has no effect."
     ))
 }
