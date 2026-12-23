@@ -315,16 +315,13 @@ Observed on agy 1.6.1:
 - `ANTIGRAVITY_CONVERSATION_ID` is set for the commands the agent runs.
 - Listing both `view_file` and `read_file` in an agent's `tools` stops the
   subagent from starting (tool name conflict).
-
-Documented by Google, not observed here:
-
-- On Windows without `pwsh`, the agent's commands run in Windows PowerShell 5.1
-  (observed on 1.6.1). There a quoted program path needs `&` in front, which a
-  call to `worktree.sh` failed on, and `&&` does not parse. Hooks are different:
+- On Windows without `pwsh`, the agent's commands run in Windows PowerShell 5.1.
+  There a quoted program path needs `&` in front, which a call to `worktree.sh`
+  failed on, and `&&` does not parse. Hooks are different:
   they run through `cmd /c`.
 - Skills, agents, workflows and MCP tools share one 20,000-token customization
-  budget. The skill frontmatter key `when_to_use` is not documented, so do not
-  count on Antigravity reading it.
+  budget (documented by Google, not observed here). The skill frontmatter key
+  `when_to_use` is not documented, so do not count on Antigravity reading it.
 
 `scripts/build-antigravity.sh` derives the Antigravity edition from the Claude
 Code sources and installs it, so the Claude Code files stay the single source.

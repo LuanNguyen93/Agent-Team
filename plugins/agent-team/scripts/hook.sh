@@ -56,4 +56,9 @@ if [ ! -x "$BIN" ]; then
   esac
   exit 1
 fi
+if [ "${1:-}" = "agy" ]; then
+  # Antigravity wants an object even from a kernel that cannot start.
+  "$BIN" "$@" || echo '{}'
+  exit 0
+fi
 exec "$BIN" "$@"

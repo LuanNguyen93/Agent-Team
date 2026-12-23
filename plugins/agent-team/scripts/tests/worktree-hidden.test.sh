@@ -102,6 +102,9 @@ unset CLAUDE_CODE_SESSION_ID
 fresh; donewt agy; session conv-1 "$WTS/agy" 60
 ANTIGRAVITY_CONVERSATION_ID=conv-2 run clean "$WTS/agy" --yes
 check "another Antigravity conversation's worktree is kept" '[ $RC -ne 0 ] && there agy && has "session"'
+# One tool started from the other inherits its id: whose clean this is is unknown.
+CLAUDE_CODE_SESSION_ID=claude-1 ANTIGRAVITY_CONVERSATION_ID=conv-1 run clean "$WTS/agy" --yes
+check "with two session ids set, neither record is skipped" 'has "in the last 24 hours" && [ -d "$WTS/agy" ]'
 ANTIGRAVITY_CONVERSATION_ID=conv-1 run clean "$WTS/agy" --yes
 check "an Antigravity conversation may remove the worktree it worked in itself" '[ $RC -eq 0 ] && [ ! -e "$WTS/agy" ]'
 fresh; donewt esc; session s1 'D:\\work\\uat' 60
@@ -111,5 +114,30 @@ fresh; donewt esc; session s1 '/w/\u00e9' 60
 kept "a session path that cannot be decoded" esc "cannot be read"
 fresh; donewt norec; run clean
 check "says so when there are no session records to go by" 'has "No session records"'
+
+# The ignored files are found without walking node_modules, which takes seconds
+# on a real project, so every other place has to be shown to be looked at.
+ign() { printf '%s\n' "$@" >> "$REPO/.git/info/exclude"; }
+secret() { mkdir -p "$WTS/$1/$2"; echo KEY=1 > "$WTS/$1/$2/.env"; }
+fresh; ign .env out/ 'my out/' nested/ 'd*b/'
+donewt deep; secret deep out/a/b
+kept "an .env deep in an ignored folder" deep "out/a/b/.env"
+donewt spaced; secret spaced "my out/x y"
+kept "an .env in an ignored folder with a space" spaced "my out/x y/.env"
+donewt lone; secret lone "only/here"
+kept "an .env that is alone in its folder" lone "only/here/.env"
+donewt lonesp; secret lonesp "only here"
+kept "an .env that is alone in a folder with a space" lonesp "only here/.env"
+donewt inrepo; git init -q "$WTS/inrepo/nested"
+kept "an ignored folder that is a repository itself" inrepo "another repository"
+donewt odd; secret odd "d\"b"
+[ ! -d "$WTS/odd/d\"b" ] || kept "an ignored folder with a quote in its name" odd "unusual name"
+donewt globs; secret globs "out/[ab]*"
+[ ! -d "$WTS/globs/out/[ab]*" ] || kept "a folder named like a pattern" globs ".env"
+donewt mods; mkdir -p "$WTS/mods/app/node_modules/p"; echo KEY=1 > "$WTS/mods/app/node_modules/p/.env"
+ign node_modules/; mkdir "$TMP/trace"
+OUT="$(cd "$REPO" && GIT_TRACE="$TMP/trace/git" bash "$WT" clean "$WTS/mods" 2>&1)"
+check "an .env that belongs to a package does not keep it" 'has "would remove"'
+check "node_modules is not walked" '! grep -E "ls-files --others" "$TMP/trace/git" | grep -vE -- "--literal-pathspecs" | grep . >/dev/null && ! grep -E "ls-files.*node_modules" "$TMP/trace/git" >/dev/null'
 
 finish

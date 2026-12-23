@@ -293,14 +293,15 @@ unescape() {
 # session_reason <folder key> - a session worked there in the last 24 hours, by
 # the records the handoff hook leaves (docs/adr/0011). Fails when none did.
 session_reason() {
-  local f key now="" cwds
+  local f key now="" cwds own="${CLAUDE_CODE_SESSION_ID:-}" agy="${ANTIGRAVITY_CONVERSATION_ID:-}"
   cwds=()
+  # With both set, one tool was started from the other and inherited its id. The
+  # other session may be at work, so then no record is skipped.
+  if [ -n "$own" ] && [ -n "$agy" ]; then own=""; else own="$own$agy"; fi
   [ -d "$COMMON/agent-team/handoff" ] || return 1
   while IFS= read -r f; do
     # The session that did the work is the one that cleans up after it.
-    case "${f##*/}" in
-      "${CLAUDE_CODE_SESSION_ID:-}.json"|"${ANTIGRAVITY_CONVERSATION_ID:-}.json") continue ;;
-    esac
+    [ "${f##*/}" != "$own.json" ] || continue
     read_record "$f"
     [ -n "$now" ] || now="$(date +%s)"
     [ -z "$R_UPDATED" ] || [ $((now - R_UPDATED)) -lt 86400 ] || continue
@@ -320,12 +321,41 @@ session_reason() {
   return 1
 }
 
+# ignored_files <path> - every ignored file outside node_modules, one per line,
+# quoted by git when the name is unusual. `status` names an ignored folder
+# without opening it, so node_modules, seconds to walk, is never read.
+ignored_files() {
+  local listed f dirs
+  dirs=()
+  listed="$(GIT_OPTIONAL_LOCKS=0 git -C "$1" -c core.quotePath=false status --porcelain=v1 \
+    --untracked-files=all --ignored=matching --ignore-submodules=all 2>/dev/null)" || return 1
+  while IFS= read -r f; do
+    case "$f" in '!! '*) f="${f#???}" ;; *) continue ;; esac
+    # status also quotes a name for a space alone; only a backslash is unusual.
+    case "$f" in \"*"$BS"*) ;; \"*) f="${f#?}"; f="${f%?}" ;; esac
+    case "$f" in
+      node_modules/|*/node_modules/|node_modules/*|*/node_modules/*) ;;
+      \"*) printf '%s\n' "$f" ;;
+      */) dirs[${#dirs[@]}]="$f" ;;
+      *) printf '%s\n' "$f" ;;
+    esac
+  done <<EOF
+$listed
+EOF
+  [ ${#dirs[@]} -eq 0 ] && return 0
+  # In batches, for the length limit of a Windows command line.
+  while [ ${#dirs[@]} -gt 0 ]; do
+    git --literal-pathspecs -C "$1" -c core.quotePath=false ls-files --others --ignored \
+      --exclude-standard -- "${dirs[@]:0:50}" 2>/dev/null || return 1
+    if [ ${#dirs[@]} -gt 50 ]; then dirs=("${dirs[@]:50}"); else dirs=(); fi
+  done
+}
+
 # ignored_reason <path> <its key> - `git worktree remove` deletes ignored files
 # without a word; name the first one that exists nowhere else. Fails when there is none.
 ignored_reason() {
   local path="$1" all f
-  all="$(git -C "$path" -c core.quotePath=false ls-files --others --ignored --exclude-standard 2>/dev/null)" \
-    || { printf 'cannot list its ignored files'; return 0; }
+  all="$(ignored_files "$path")" || { printf 'cannot list its ignored files'; return 0; }
   while IFS= read -r f; do
     lower "$f"
     case "$REPLY" in

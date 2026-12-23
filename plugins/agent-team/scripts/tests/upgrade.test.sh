@@ -178,6 +178,16 @@ run --skip-tests
 [ "$RC" -eq 0 ] && has "Antigravity: updated to 10.0.0" && called "^antigravity from $CASE/cache/10.0.0 "
 check "from the plugin cache, the new version is what gets built"
 
+# Windows lists the install as C:/..., which Git Bash calls /c/...
+setup; mkdir "$HOME_DIR/.gemini"
+make_plugin "$CASE/cache/10.0.0" 10.0.0
+other="$(cd "$PLUGIN" && pwd -W 2>/dev/null)" || { other="$CASE/spelling"; ln -s "$PLUGIN" "$other"; }
+entry user 9.9.9 "$other" > "$STUB/list.json"
+entry user 10.0.0 "$CASE/cache/10.0.0" > "$STUB/list.json.user"
+run --skip-tests
+[ "$RC" -eq 0 ] && has "Antigravity: updated to 10.0.0" && called "^antigravity from $CASE/cache/10.0.0 "
+check "another spelling of the same folder is still the plugin cache"
+
 echo
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" -eq 0 ]

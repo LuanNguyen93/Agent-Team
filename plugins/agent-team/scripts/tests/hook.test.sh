@@ -53,6 +53,9 @@ for event in SessionStart PreToolUse PostToolUse PreInvocation Stop; do
   OUT="$(printf '{}' | bash "$BARE/hook.sh" agy "$event" 2>&1)"; RC=$?
   check "Antigravity $event without a kernel answers {}" "0:{}" "$RC:$OUT"
 done
+printf '#!/bin/sh\nexit 126\n' > "$TMP/broken"; chmod +x "$TMP/broken"
+OUT="$(printf '{}' | AGENT_TEAM_HOOK_BIN="$TMP/broken" bash "$HOOK" agy Stop 2>&1)"; RC=$?
+check "Antigravity gets {} from a kernel that cannot start" "0:{}" "$RC:$OUT"
 printf '#!/usr/bin/env bash\nprintf "%%s|" "$@"\n' > "$TMP/args"; chmod +x "$TMP/args"
 check "recall passes every word on" "recall|a b|c|" "$(AGENT_TEAM_HOOK_BIN="$TMP/args" bash "$HOOK" recall "a b" c)"
 

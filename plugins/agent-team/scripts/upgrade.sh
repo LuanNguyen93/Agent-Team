@@ -218,7 +218,8 @@ update_claude() {
       continue
     fi
     # Running from the plugin cache: build from what this install became.
-    if [ "$path" = "$PLUGIN_ROOT" ] && [ "$SOURCE" = "$PLUGIN_ROOT" ]; then
+    # -ef, because Git Bash and Claude Code spell one folder differently.
+    if [ "$path" -ef "$PLUGIN_ROOT" ] && [ "$SOURCE" = "$PLUGIN_ROOT" ]; then
       new_root="$(field_of "$(installs || true)" "$scope" "$proj" 4)"
       [ -f "$new_root/.claude-plugin/plugin.json" ] && SOURCE="$new_root"
     fi
