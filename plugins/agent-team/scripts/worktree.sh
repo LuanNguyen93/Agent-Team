@@ -28,6 +28,7 @@ MOUNT="${WT_MOUNT_ROOT:-/mnt}"
 UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 LOWER=abcdefghijklmnopqrstuvwxyz
 BS='\'
+NL=$'\n'
 CYGPATH=false
 command -v cygpath >/dev/null 2>&1 && CYGPATH=true
 
@@ -323,13 +324,15 @@ session_reason() {
 
 # ignored_files <path> - every ignored file outside node_modules, one per line,
 # quoted by git when the name is unusual. `status` names an ignored folder
-# without opening it, so node_modules, seconds to walk, is never read.
+# without opening it, so node_modules, seconds to walk, is not read. Whatever
+# that cannot answer for is settled by walking everything.
 ignored_files() {
-  local listed f dirs
+  local listed found f read_any=false dirs
   dirs=()
   listed="$(GIT_OPTIONAL_LOCKS=0 git -C "$1" -c core.quotePath=false status --porcelain=v1 \
     --untracked-files=all --ignored=matching --ignore-submodules=all 2>/dev/null)" || return 1
   while IFS= read -r f; do
+    read_any=true
     case "$f" in '!! '*) f="${f#???}" ;; *) continue ;; esac
     # status also quotes a name for a space alone; only a backslash is unusual.
     case "$f" in \"*"$BS"*) ;; \"*) f="${f#?}"; f="${f%?}" ;; esac
@@ -339,16 +342,22 @@ ignored_files() {
       */) dirs[${#dirs[@]}]="$f" ;;
       *) printf '%s\n' "$f" ;;
     esac
-  done <<EOF
-$listed
-EOF
-  [ ${#dirs[@]} -eq 0 ] && return 0
+  done < <(printf '%s\n' "$listed")
+  $read_any || return 1
   # In batches, for the length limit of a Windows command line.
   while [ ${#dirs[@]} -gt 0 ]; do
-    git --literal-pathspecs -C "$1" -c core.quotePath=false ls-files --others --ignored \
-      --exclude-standard -- "${dirs[@]:0:50}" 2>/dev/null || return 1
+    found="$(git --literal-pathspecs -C "$1" -c core.quotePath=false ls-files --others --ignored \
+      --exclude-standard -- "${dirs[@]:0:50}" 2>/dev/null)" || { all_ignored "$1"; return; }
+    # Below another .git, git answers with nothing, or not at all.
+    for f in "${dirs[@]:0:50}"; do
+      case "$NL$found" in *"$NL$f"*|*"$NL\"$f"*) ;; *) all_ignored "$1"; return ;; esac
+    done
+    printf '%s\n' "$found"
     if [ ${#dirs[@]} -gt 50 ]; then dirs=("${dirs[@]:50}"); else dirs=(); fi
   done
+}
+all_ignored() {
+  git -C "$1" -c core.quotePath=false ls-files --others --ignored --exclude-standard 2>/dev/null
 }
 
 # ignored_reason <path> <its key> - `git worktree remove` deletes ignored files

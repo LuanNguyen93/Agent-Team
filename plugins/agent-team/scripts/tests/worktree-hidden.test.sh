@@ -135,6 +135,12 @@ donewt odd; secret odd "d\"b"
 [ -n "${MSYSTEM:-}" ] || [ ! -d "$WTS/odd/d\"b" ] || kept "an ignored folder with a quote in its name" odd "unusual name"
 donewt globs; secret globs "out/[ab]*"
 [ ! -d "$WTS/globs/out/[ab]*" ] || kept "a folder named like a pattern" globs ".env"
+# git lists nothing when asked for a folder below another .git.
+mkwt below
+( cd "$WTS/below" && mkdir part && echo x > part/t && git add part && git commit -qm "feat: part" )
+ship below; old below
+git init -q "$WTS/below/part"; mkdir "$WTS/below/part/nested"; echo k > "$WTS/below/part/nested/s.db"
+kept "an ignored folder below another .git" below "nested/s.db"
 donewt mods; mkdir -p "$WTS/mods/app/node_modules/p"; echo KEY=1 > "$WTS/mods/app/node_modules/p/.env"
 ign node_modules/; mkdir "$TMP/trace"
 OUT="$(cd "$REPO" && GIT_TRACE="$TMP/trace/git" bash "$WT" clean "$WTS/mods" 2>&1)"
