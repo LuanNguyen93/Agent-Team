@@ -98,17 +98,22 @@ fn verdict(output: &str) -> Option<bool> {
     if failed || FAILED.iter().any(|m| output.contains(m)) {
         return Some(false);
     }
-    let summary = words.iter().any(|w| {
-        matches!(
-            w.to_lowercase().as_str(),
-            "passed" | "passing" | "succeeded"
-        )
+    // "3 passed", not a test called check_passed.
+    let counted = words.iter().enumerate().any(|(i, w)| {
+        matches!(w.to_lowercase().as_str(), "passed" | "passing") && before(i).is_some()
     });
-    // cargo's and go's own summaries.
-    let ok = output
-        .lines()
-        .any(|l| l.starts_with("test result: ok") || l.starts_with("ok "));
-    (summary || ok || output.lines().any(|l| l.starts_with("ok\t"))).then_some(true)
+    let summary = output.lines().any(|l| {
+        [
+            "test result: ok",
+            "ok ",
+            "ok\t",
+            "Passed!",
+            "Build succeeded",
+        ]
+        .iter()
+        .any(|s| l.trim_start().starts_with(s))
+    });
+    (counted || summary).then_some(true)
 }
 
 struct Check {

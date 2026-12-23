@@ -39,8 +39,8 @@ SECRETS = (
     (
         "credential value",
         r"(?i)(?:password|passwd|pwd|secret|token|credential|api[_-]?key|access[_-]?key)"
-        # SECRET_KEY_BASE holds a secret; token_url and password_file do not.
-        r"(?:[_-]?(?:key|base|value|prod|production|staging|uat|dev|live|\d+))*"
+        # PASSWORD_ADMIN holds a secret; token_url, password_file and tokenizer do not.
+        r"(?!izer)(?![\w-]{0,40}(?:url|uri|file|path|name|type)[\"']?\s*[=:])[\w-]{0,40}"
         r"[\"']?\s*[=:]\s*[\"']?"
         # Code that reads or computes a value is not the value.
         r"(?!(?:process|os|env|config|settings|self|this)\.)(?![\w.]*\()"

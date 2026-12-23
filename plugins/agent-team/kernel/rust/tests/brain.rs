@@ -497,6 +497,11 @@ fn output_that_does_not_show_the_result_is_not_a_pass() {
         ),
         ("go test ./... | head -2", "--- FAIL: TestLookup\n token"),
         ("cargo test &", ""),
+        ("pytest -v | head -3", "t.py::test_a PASSED [ 10%]"),
+        (
+            "cargo test 2>&1 | head -3",
+            "test flags::check_passed ... ok\ntest build_succeeded ... ok",
+        ),
     ] {
         let e = after_three_failures(cmd);
         // Three clear failures first, whatever the shape of the command.
@@ -513,6 +518,11 @@ fn output_that_does_not_show_the_result_is_not_a_pass() {
         ("go test ./... | tail -3", "ok  \texample.com/y\t0.1s"),
         ("dotnet build | tail -3", "Build succeeded.\n    0 Error(s)"),
         ("./run-tests.sh | tail -1", "3 PASSED, 0 FAILED"),
+        (
+            "dotnet test | tail -1",
+            "Passed!  - Failed:     0, Passed:    12",
+        ),
+        ("npx vitest run | tail -4", "      Tests  12 passed (12)"),
     ] {
         let e = Env::new();
         for _ in 0..3 {

@@ -201,9 +201,11 @@ class TestObsidianDistill(unittest.TestCase):
 
     def test_settings_about_secrets_are_not_secrets(self):
         for fine in ("tokenizer: bert-base-uncased-v2", "token_url: https://auth.example.com/oauth2/token",
-                     "password_file=/etc/app2/pw", "secret_name: prod-db-2"):
+                     "password_file=/etc/app2/pw", "secret_name: prod-db-2",
+                     "token_" + "1" * 26 + " expired", "secret" * 5000):
             self.mod.refuse(fine, self.mod.SECRETS)
-        for leak in ("SECRET_KEY_BASE=ab12cd34ef56", "DB_PASSWORD_2: Hunter2Hunter2", "secretKey = \"ab12cd34ef56\""):
+        for leak in ("PASSWORD_ADMIN=abc123def456", "JWT_SECRET_V2=abc123def456", "TOKEN_GITLAB=abc123def456",
+                     "SECRET_STRING=abc123def456", "SECRET_KEY_BASE=ab12cd34ef56", "DB_PASSWORD_2: Hunter2Hunter2", "secretKey = \"ab12cd34ef56\""):
             with self.assertRaises(ValueError, msg=leak):
                 self.mod.refuse(leak, self.mod.SECRETS)
 
