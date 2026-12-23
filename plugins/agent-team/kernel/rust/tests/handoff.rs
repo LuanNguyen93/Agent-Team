@@ -143,12 +143,12 @@ fn only_what_the_person_typed_counts_as_a_request() {
             user(json!("<task-notification>\n<task-id>1</task-id>")),
             user(json!(local)),
             user(json!("<local-command-stdout>ok</local-command-stdout>")),
-            user(json!("<bash-input>git status</bash-input>")),
             user(json!("<bash-stdout>ok</bash-stdout>")),
             user(json!([{"type": "text", "text": "[Request interrupted by user]"}])),
             user(json!(command)),
             queued("task-notification", "<task-notification>done"),
             queued("human", "typed while it worked"),
+            user(json!("<bash-input>git status</bash-input>")),
             user(json!([
                 {"type": "text", "text": "<system-reminder>x</system-reminder>"},
                 {"type": "text", "text": "<ide_opened_file>a.rs</ide_opened_file>"},
