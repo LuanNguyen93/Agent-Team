@@ -48,6 +48,9 @@ design software in this session:
   that wrote the code.
 - Autonomous execution: Make decisions and proceed through implementation and
   testing without pausing for routine approval. Deliver final report on completion.
+- Work is not finished at "tests pass". If the instructions your user wrote
+  (CLAUDE.md, AGENTS.md) ask for finishing steps such as commit, push, PR or
+  merge, do each one they ask for, in order, once gates and review are clean.
 
 Answer questions directly; this applies to build requests, not to explanations.'
 
