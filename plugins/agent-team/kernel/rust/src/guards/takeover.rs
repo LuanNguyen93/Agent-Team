@@ -75,6 +75,7 @@ fn full(record: &Record) -> String {
         record.transcript(),
         age(record.last_activity()),
     );
+    let before = record.before();
     // The open request joins the others when a turn is cut off.
     let mut earlier = strings(&record.body["requests"]);
     let current = clip(record.open("request"), REQUEST_CHARS);
@@ -84,6 +85,8 @@ fn full(record: &Record) -> String {
     for (label, value) in [
         ("Request", record.open("request")),
         ("Got as far as", record.open("progress")),
+        ("Cut off before that", &cut_off_before(before)),
+        ("First request", first_unshown(record, &earlier)),
         ("Earlier requests", &earlier.join("\n---\n")),
     ] {
         if !value.is_empty() {
@@ -91,6 +94,34 @@ fn full(record: &Record) -> String {
         }
     }
     text
+}
+
+fn cut_off_before(before: &[Value]) -> String {
+    let turns = before.iter().map(|turn| {
+        let request = turn["request"].as_str().unwrap_or("").to_string();
+        match turn["progress"].as_str() {
+            Some(progress) => format!("{request}\nGot as far as:\n{progress}"),
+            None => request,
+        }
+    });
+    turns.collect::<Vec<_>>().join("\n---\n")
+}
+
+/// The session's first request, unless it is printed as something else.
+fn first_unshown<'a>(record: &'a Record, earlier: &[String]) -> &'a str {
+    // The record clips requests to more than one length.
+    let same = |text: &str| clip(text, REQUEST_CHARS);
+    let first = record.field("first");
+    let cut = record.before().iter();
+    let mut shown = cut
+        .filter_map(|turn| turn["request"].as_str())
+        .chain(earlier.iter().map(String::as_str))
+        .chain([record.open("request")]);
+    if shown.any(|text| same(text) == same(first)) {
+        ""
+    } else {
+        first
+    }
 }
 
 /// What was taken, or why it cannot be.

@@ -288,6 +288,38 @@ fn a_taker_that_is_cut_off_passes_the_work_on() {
             {"request": "tidy the docs"},
         ])
     );
+    let text = command(&env, &["--open"], &by).stdout;
+    let block = "\nCut off before that:\nbuild the site\n---\nadd a login page\n\
+        Got as far as:\nWrote the form.\n---\ntidy the docs\n";
+    assert!(text.contains(block), "{text}");
+}
+
+#[test]
+fn open_shows_the_first_request_only_when_nothing_else_does() {
+    let env = Env::new();
+    let mut body = cut(&env, "aaa", 200);
+    let text = command(&env, &["--open"], &[]).stdout;
+    assert!(text.contains("\nFirst request:\nstart\n"), "{text}");
+    assert!(!text.contains("Cut off before that"), "{text}");
+
+    // Each is clipped on its way into the record, not always to one length.
+    let long = format!("START {} END", "word ".repeat(2000));
+    for (first, open) in [
+        (json!("add a login page"), json!({})),
+        (json!("earlier one"), json!({})),
+        (json!("old"), json!({"before": [{"request": "old"}]})),
+        (json!(long), json!({"request": long})),
+    ] {
+        body["first"] = first;
+        for (name, value) in open.as_object().unwrap() {
+            body["open"][name] = value.clone();
+        }
+        env.save_record("aaa", &body);
+
+        let text = command(&env, &["--open"], &[]).stdout;
+
+        assert!(!text.contains("First request"), "{text}");
+    }
 }
 
 #[test]

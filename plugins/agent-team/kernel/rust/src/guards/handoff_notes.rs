@@ -68,6 +68,12 @@ impl Record {
         text
     }
 
+    /// The work cut off before the open turn, oldest first.
+    pub(super) fn before(&self) -> &[Value] {
+        let before = self.body["open"]["before"].as_array();
+        before.map_or(&[], Vec::as_slice)
+    }
+
     /// What the header says beyond where and when.
     fn state_of(&self, status: Status) -> String {
         match status {
@@ -80,12 +86,25 @@ impl Record {
         }
     }
 
-    fn details(&self, status: Status) -> [(&'static str, String); 3] {
+    fn details(&self, status: Status) -> [(&'static str, String); 4] {
         let none = || ("", String::new());
         if status != Status::Ordinary {
+            // A turn that only said "continue" got nowhere of its own.
+            let progress = Some(self.open("progress"))
+                .filter(|p| !p.is_empty())
+                .or_else(|| {
+                    let older = self.before().iter().rev();
+                    older.filter_map(|turn| turn["progress"].as_str()).next()
+                });
+            let first = self.before().first();
+            let first = first.and_then(|turn| turn["request"].as_str());
             return [
                 ("Asked", line(self.open("request"), 200)),
-                ("Got as far as", line(self.open("progress"), 300)),
+                ("Got as far as", line(progress.unwrap_or_default(), 300)),
+                (
+                    "Before that, also cut off",
+                    line(first.unwrap_or_default(), 200),
+                ),
                 ("Folder", line(&self.folder(), 200)),
             ];
         }
@@ -99,6 +118,7 @@ impl Record {
         [
             ("Last request", line(&request, 200)),
             ("Ended", line(ended, 300)),
+            none(),
             none(),
         ]
     }

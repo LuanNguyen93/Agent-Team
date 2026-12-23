@@ -69,6 +69,25 @@ fn a_cut_off_turn_is_announced_with_what_was_asked_and_how_far_it_got() {
 }
 
 #[test]
+fn the_note_names_the_work_cut_off_before_and_how_far_that_got() {
+    let env = Env::new();
+    let mut body = cut(&env, "aaa", 200, "continue");
+    body["open"]["before"] = json!([
+        {"request": "build\nthe site", "progress": "Drew it."},
+        {"request": "add a login page", "progress": "Wrote the form."},
+        {"request": "continue please"},
+    ]);
+    body["open"].as_object_mut().unwrap().remove("progress");
+    env.save_record("aaa", &body);
+
+    let note = start(&env, "mine").stdout;
+
+    let lines = "  Asked: continue\n  Got as far as: Wrote the form.\n  \
+        Before that, also cut off: build the site\n  Folder: ";
+    assert!(note.contains(lines), "{note}");
+}
+
+#[test]
 fn unfinished_work_comes_first_and_the_hint_is_said_once() {
     let env = Env::new();
     done(&env, "newest", 10, "finished work");
