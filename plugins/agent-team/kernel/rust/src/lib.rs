@@ -15,7 +15,7 @@ pub mod transcript;
 
 use guards::{
     attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    recall, subagent, tier,
+    prune, recall, subagent, tier,
 };
 use payload::Payload;
 use state::State;
@@ -83,6 +83,7 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
 
 fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: bool) -> Answer {
     let mut blocks: Vec<String> = attribution::check(p).into_iter().collect();
+    blocks.extend(prune::check(p));
     let mut nudge = None;
     if context_guards {
         blocks.extend(heavy_load::check(p, state));
@@ -139,6 +140,14 @@ pub fn recall_command(args: &[String]) -> String {
         return "No recorded lesson matches.\n".into();
     }
     lines.join("\n") + "\n"
+}
+
+/// A script of this plugin, as a command line in a message should name it.
+pub(crate) fn plugin_script(name: &str) -> String {
+    let root = std::env::var("CLAUDE_PLUGIN_ROOT")
+        .unwrap_or_else(|_| "${CLAUDE_PLUGIN_ROOT}".into())
+        .replace('\\', "/");
+    format!("{root}/scripts/{name}")
 }
 
 pub(crate) fn project_root() -> Option<PathBuf> {

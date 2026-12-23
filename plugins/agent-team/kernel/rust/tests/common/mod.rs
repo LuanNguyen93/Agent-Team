@@ -110,6 +110,8 @@ impl Env {
             "AGENT_TEAM_MAX_FILE_LINES",
             "AGENT_TEAM_SKIP_BRAIN",
             "AGENT_TEAM_SKIP_HANDOFF",
+            "AGENT_TEAM_SKIP_PARALLEL",
+            "AGENT_TEAM_ALLOW_PRUNE",
             "OBSIDIAN_VAULT_PATH",
             "CLAUDE_PLUGIN_ROOT",
         ] {
@@ -126,6 +128,10 @@ impl Env {
             stderr: String::from_utf8(out.stderr).unwrap(),
         }
     }
+}
+
+pub fn bash(command: &str) -> Value {
+    json!({"tool_name": "Bash", "tool_input": {"command": command}})
 }
 
 pub fn usage(tokens: u64) -> Value {

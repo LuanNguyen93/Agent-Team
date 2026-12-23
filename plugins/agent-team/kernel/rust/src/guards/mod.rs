@@ -8,6 +8,7 @@ pub mod file_length;
 pub mod handoff;
 pub mod handoff_notes;
 pub mod heavy_load;
+pub mod prune;
 pub mod recall;
 pub mod subagent;
 pub mod tier;
