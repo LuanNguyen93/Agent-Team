@@ -276,3 +276,22 @@ fn the_note_follows_what_other_sessions_did() {
     let (records, stale) = (note.find("done it"), note.find("commits behind"));
     assert!(records.is_some() && records < stale, "{note}");
 }
+
+#[test]
+fn more_than_8_linked_worktrees_are_pointed_out() {
+    let env = repo("main");
+    let admins = env.proj.join(".git").join("worktrees");
+    for n in 0..8 {
+        fs::create_dir_all(admins.join(format!("w{n}"))).unwrap();
+    }
+    assert_eq!(started(&env, &[]), "");
+    fs::create_dir_all(admins.join("w8")).unwrap();
+
+    let note = started(&env, &[]);
+
+    for part in ["9 linked worktrees", "bash \"/plug/scripts/worktree.sh\" list"] {
+        assert!(note.contains(part), "{part}: {note}");
+    }
+    assert_eq!(note.lines().count(), 1, "{note}");
+    assert_eq!(started(&env, &[("AGENT_TEAM_SKIP_PARALLEL", "1")]), "");
+}
