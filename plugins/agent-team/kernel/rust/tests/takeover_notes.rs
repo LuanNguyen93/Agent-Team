@@ -2,9 +2,10 @@
 
 mod common;
 
-use common::turns::{now, LIMIT};
+use common::turns::{assistant, now, typed, LIMIT};
 use common::{Env, Out};
 use serde_json::{json, Value};
+use std::fs;
 
 const HINT: &str = "If the person asks for unfinished work to go on, load the takeover skill \
     (/agent-team:takeover). Do not start on it unasked.";
@@ -84,4 +85,191 @@ fn ordinary_records_alone_bring_no_hint() {
 
     assert!(!note.contains("takeover"), "{note}");
     assert!(!note.contains("UNFINISHED"), "{note}");
+}
+
+#[test]
+fn a_turn_with_no_end_on_record_may_still_be_running() {
+    let env = Env::new();
+    open(&env, "aaa", 120, "watch the build");
+
+    let note = start(&env, "mine").stdout;
+
+    let header = "- Windows, 2 min ago, branch feat/x: \
+        UNFINISHED or still running, last activity 2 min ago\n  Asked: watch the build\n";
+    assert!(note.contains(header), "{note}");
+    assert!(!note.contains("Got as far as"), "{note}");
+    assert!(note.contains(HINT), "{note}");
+}
+
+fn points_at(env: &Env, session: &str, lines: &[Value]) {
+    let t = env.write(&format!("{session}.jsonl"), lines);
+    let mut r = env.record(session);
+    r["transcript"] = json!(t);
+    env.save_record(session, &r);
+}
+
+fn interruption() -> Value {
+    typed("[Request interrupted by user for tool use]")
+}
+
+#[test]
+fn a_turn_the_person_interrupted_is_not_unfinished() {
+    let env = Env::new();
+    open(&env, "aaa", 120, "watch the build");
+    let block = json!({"type": "user", "message": {"role": "user",
+        "content": [{"type": "text", "text": "[Request interrupted by user]"}]}});
+    let mut side = assistant("a subagent's words");
+    side["isSidechain"] = json!(true);
+    let meta = json!({"type": "system", "content": "x"});
+    for marker in [interruption(), block] {
+        let long = assistant(&"word ".repeat(4000));
+        points_at(&env, "aaa", &[long, marker, side.clone(), meta.clone()]);
+
+        let note = start(&env, "mine").stdout;
+
+        assert!(
+            note.contains("branch feat/x\n  Last request: watch the build\n  Record:"),
+            "{note}"
+        );
+        for absent in ["UNFINISHED", "Ended", "takeover"] {
+            assert!(!note.contains(absent), "{absent}: {note}");
+        }
+    }
+}
+
+#[test]
+fn tool_output_or_an_earlier_turn_quoting_the_marker_is_no_interruption() {
+    let env = Env::new();
+    open(&env, "aaa", 120, "watch the build");
+    let output = json!({"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "content": "[Request interrupted by user]"}]}});
+    let quoted = assistant("[Request interrupted by user]");
+    for lines in [
+        vec![output],
+        vec![quoted],
+        vec![interruption(), typed("go on")],
+    ] {
+        points_at(&env, "aaa", &lines);
+
+        let note = start(&env, "mine").stdout;
+
+        assert!(note.contains("UNFINISHED or still running"), "{note}");
+    }
+}
+
+#[test]
+fn a_cut_off_turn_stays_unfinished_whatever_the_transcript_ends_in() {
+    let env = Env::new();
+    cut(&env, "aaa", 200, "add a login page");
+    points_at(&env, "aaa", &[interruption()]);
+
+    assert!(start(&env, "mine")
+        .stdout
+        .contains("UNFINISHED, rate_limit"));
+}
+
+#[test]
+fn a_transcript_written_since_is_the_last_activity() {
+    let env = Env::new();
+    open(&env, "aaa", 3600, "watch the build");
+    points_at(&env, "aaa", &[assistant("still at it")]);
+
+    let note = start(&env, "mine").stdout;
+
+    assert!(note.contains("1 h ago, branch feat/x"), "{note}");
+    assert!(note.contains("last activity 0 min ago"), "{note}");
+}
+
+#[test]
+fn an_unreadable_transcript_or_taken_file_fails_nothing() {
+    let env = Env::new();
+    let mut r = open(&env, "aaa", 120, "watch the build");
+    // A directory can be neither read as a transcript nor parsed.
+    r["transcript"] = json!(env.proj);
+    env.save_record("aaa", &r);
+
+    let note = start(&env, "mine").stdout;
+
+    assert!(note.contains("UNFINISHED or still running"), "{note}");
+}
+
+#[test]
+fn a_taken_record_says_who_has_it_and_is_listed_as_ordinary() {
+    let env = Env::new();
+    cut(&env, "aaa", 200, "add a login page");
+    let by = json!({"by": "bbb", "harness": "antigravity", "env": "WSL", "at": now() - 60});
+    fs::write(env.state("handoff/aaa.taken"), by.to_string()).unwrap();
+    done(&env, "newer", 10, "finished work");
+
+    let note = start(&env, "mine").stdout;
+
+    let taken = "- Windows, 3 min ago, branch feat/x: taken over by an antigravity session \
+        on WSL, 1 min ago\n  Last request: add a login page\n  Record:";
+    assert!(note.contains(taken), "{note}");
+    assert!(note.find("finished work").unwrap() < note.find(taken).unwrap());
+    for absent in ["UNFINISHED", "takeover", "did the earlier one"] {
+        assert!(!note.contains(absent), "{absent}: {note}");
+    }
+
+    // Whoever took it could not be told apart.
+    fs::write(env.state("handoff/aaa.taken"), "").unwrap();
+    let note = start(&env, "mine").stdout;
+    assert!(note.contains(": taken over by a session\n"), "{note}");
+}
+
+#[test]
+fn a_record_from_before_open_turns_reads_as_it_did() {
+    let env = Env::new();
+    done(&env, "aaa", 120, "finished work");
+
+    let note = start(&env, "mine").stdout;
+
+    let path = env.record_path("aaa").display().to_string();
+    let old = format!(
+        "- Windows, 2 min ago, branch feat/x\n  Last request: finished work\n  \
+         Ended: all done\n  Record: {path}\n"
+    );
+    assert!(note.ends_with(&old), "{note}");
+}
+
+fn prompt(env: &Env) -> Out {
+    env.run(
+        "UserPromptSubmit",
+        &json!({"session_id": "mine", "prompt": "go on"}),
+    )
+}
+
+fn heard(env: &Env) -> Value {
+    serde_json::from_slice(&fs::read(env.state("handoff-heard-mine")).unwrap()).unwrap()
+}
+
+fn quiet_over(env: &Env) {
+    let mut log = heard(env);
+    log["at"] = json!(0);
+    fs::write(env.state("handoff-heard-mine"), log.to_string()).unwrap();
+}
+
+#[test]
+fn a_running_turn_is_no_news_until_its_end_is() {
+    let env = Env::new();
+    open(&env, "aaa", 120, "watch the build");
+    // Listed at the start, and still not heard: a turn can be cut off within
+    // the second it began in.
+    start(&env, "mine");
+    assert_eq!(heard(&env)["seen"], json!({}));
+    assert!(prompt(&env).silent());
+
+    done(&env, "bbb", 30, "other work");
+    let note = prompt(&env).stdout;
+    assert!(note.contains("other work"), "{note}");
+    assert!(!note.contains("watch the build"), "{note}");
+    assert!(heard(&env)["seen"].get("aaa").is_none());
+
+    cut(&env, "aaa", 120, "watch the build");
+    quiet_over(&env);
+    let note = prompt(&env).stdout;
+    assert!(note.contains("UNFINISHED, rate_limit"), "{note}");
+    assert!(note.contains(HINT), "{note}");
+    quiet_over(&env);
+    assert!(prompt(&env).silent());
 }

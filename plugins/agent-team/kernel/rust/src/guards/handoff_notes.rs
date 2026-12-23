@@ -2,6 +2,7 @@
 
 use super::handoff::{clip, file_name, now, strings};
 use super::handoff_agy::HARNESS;
+use super::taken::Taken;
 use super::unfinished::{recent, Record, Status};
 use crate::payload::Payload;
 use crate::state::State;
@@ -82,7 +83,7 @@ impl Record {
                 ": UNFINISHED or still running, last activity {}",
                 age(self.last_activity())
             ),
-            Status::Ordinary => String::new(),
+            Status::Ordinary => self.taken.as_ref().map(taken_by).unwrap_or_default(),
         }
     }
 
@@ -134,6 +135,20 @@ impl Record {
     }
 }
 
+/// Who has the work of a taken record, as far as its file says.
+fn taken_by(taken: &Taken) -> String {
+    let session = match taken.harness.as_str() {
+        "" => "a session".to_string(),
+        "antigravity" => "an antigravity session".to_string(),
+        other => format!("a {} session", line(other, 20)),
+    };
+    if taken.env.is_empty() {
+        return format!(": taken over by {session}");
+    }
+    let env = line(&taken.env, 20);
+    format!(": taken over by {session} on {env}, {}", age(taken.at))
+}
+
 /// Unfinished work ahead of the rest, each half newest first.
 fn note(mut records: Vec<Record>) -> String {
     // A stable sort, and the status may read a transcript: once per record.
@@ -158,19 +173,25 @@ fn note(mut records: Vec<Record>) -> String {
     text
 }
 
+/// A turn that is merely running is not heard of until it is over, so that
+/// its end is news.
+fn over(record: &&Record) -> bool {
+    record.status() != Status::Unended
+}
+
 fn heard_name(p: &Payload) -> String {
     format!("handoff-heard-{}", p.session())
 }
 
 /// Notes what a session has been told about: when, and each record's age then.
-fn remember(
+fn remember<'a>(
     state: &State,
     p: &Payload,
     at: u64,
     mut seen: Map<String, Value>,
-    told: &[Record],
+    told: impl Iterator<Item = &'a Record>,
 ) -> bool {
-    seen.extend(told.iter().map(|r| (r.id.clone(), json!(r.updated))));
+    seen.extend(told.map(|r| (r.id.clone(), json!(r.updated))));
     let body = json!({"at": at, "seen": seen});
     state.write(&heard_name(p), &body.to_string())
 }
@@ -180,9 +201,9 @@ pub fn on_start(p: &Payload, state: Option<&State>) -> Option<String> {
     if records.is_empty() {
         return None;
     }
-    // All of them, so that an unlisted one is not announced as news later.
+    // Unlisted ones too, so that they are not announced as news later.
     if let Some(state) = state {
-        remember(state, p, 0, Map::new(), &records);
+        remember(state, p, 0, Map::new(), records.iter().filter(over));
     }
     Some(note(records))
 }
@@ -204,9 +225,9 @@ pub fn on_prompt(p: &Payload, state: Option<&State>) -> Option<String> {
     let seen = log["seen"].as_object().cloned().unwrap_or_default();
     let mut news = recent(p.session());
     // Any difference is news: the writer's clock may have been set back.
-    news.retain(|r| Some(r.updated) != seen.get(&r.id).and_then(Value::as_u64));
+    news.retain(|r| Some(r.updated) != seen.get(&r.id).and_then(Value::as_u64) && over(&r));
     // Unless it can be noted as said, it would be repeated on every prompt.
-    let said = !news.is_empty() && remember(state, p, now(), seen, &news);
+    let said = !news.is_empty() && remember(state, p, now(), seen, news.iter());
     said.then(|| note(news))
 }
 
