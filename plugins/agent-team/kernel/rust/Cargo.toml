@@ -1,0 +1,29 @@
+[package]
+name = "agent-team-hook"
+version = "0.1.0"
+edition = "2021"
+description = "Single-process hook kernel for the agent-team plugin (docs/adr/0009)"
+# Same srcHash / --build-info stamp as the TUI. Shared rather than copied, so
+# the hashing rule keeps exactly two implementations: this file and
+# tui/check-binaries.sh.
+build = "../../tui/rust/build.rs"
+
+[lib]
+name = "agent_team_hook"
+path = "src/lib.rs"
+
+[[bin]]
+name = "agent-team-hook"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { version = "1.0.151", default-features = false, features = ["std"] }
+
+# Spawned on every tool call: startup cost and size matter more than anything
+# the optimiser could do for throughput.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
