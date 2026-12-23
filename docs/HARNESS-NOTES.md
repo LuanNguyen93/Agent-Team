@@ -292,8 +292,8 @@ an Antigravity plugin whose agents and hooks fail without any visible error:
   handler blocks by printing `{"decision":"deny"}`, not by exiting 2, and
   passes by printing `{}`. Printing `"allow"` auto-approves the call and skips
   the user's own permission prompt, so a guard must never print it. A
-  `PostToolUse` handler can only answer `{}`, so `file-length-guard.sh` queues
-  its note and delivers it from `PreInvocation`.
+  `PostToolUse` handler can only answer `{}`, so the hook kernel queues its
+  note and delivers it from `PreInvocation`.
 - **No node.** The shell Antigravity runs hooks in often has no node on PATH.
   The Antigravity branches of the hooks use only sh, sed and awk
   (`scripts/agy-lib.sh`).

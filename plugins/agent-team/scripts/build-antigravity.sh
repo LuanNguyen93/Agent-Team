@@ -88,6 +88,15 @@ done
 chmod +x "$OUT"/scripts/*.sh "$OUT"/scripts/*.py 2>/dev/null || true
 chmod +x "$OUT"/skills/*/scripts/*.py 2>/dev/null || true
 
+# The hook kernel: binaries and MANIFEST only, never the Rust source.
+if [ -d "$SRC/kernel/bin" ]; then
+  mkdir -p "$OUT/kernel"
+  cp -R "$SRC/kernel/bin" "$OUT/kernel/bin"
+  chmod +x "$OUT"/kernel/bin/*/agent-team-hook* 2>/dev/null || true
+else
+  echo "warning: no hook kernel in $SRC/kernel/bin; the guards will be off." >&2
+fi
+
 # Skills, converted commands among them, call scripts through
 # ${CLAUDE_PLUGIN_ROOT}, which Antigravity never sets. Bake in the install path.
 find "$OUT/skills" -name '*.md' -type f | while IFS= read -r f; do
@@ -110,33 +119,42 @@ EOF
 
 # --- hooks --------------------------------------------------------------------
 # Commands run via `sh -c` with the plugin root as working directory. Call bash
-# explicitly so a lost executable bit cannot disable a hook. Only the hooks
-# that understand Antigravity's payload are registered; the rest read Claude
-# Code fields and would fail open on every call.
+# explicitly so a lost executable bit cannot disable a hook. The guards and
+# session memory are the hook kernel's `agy` mode.
+command_json() { # script and arguments, relative to scripts/
+  printf '{ "type": "command", "command": "bash %s/scripts/%s", "timeout": 10 }' "$DEST" "$1"
+}
+kernel_json() { command_json "hook.sh agy $1"; }
+TOOLS="run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"
+
 cat > "$OUT/hooks.json" <<EOF
 {
   "agent-team": {
     "SessionStart": [
-      { "type": "command", "command": "bash $DEST/scripts/session-routing.sh", "timeout": 10 }
+      $(command_json session-routing.sh),
+      $(kernel_json SessionStart)
     ],
     "PreToolUse": [
       {
-        "matcher": "run_command",
+        "matcher": "$TOOLS",
         "hooks": [
-          { "type": "command", "command": "bash $DEST/scripts/commit-attribution-guard.sh", "timeout": 10 }
+          $(kernel_json PreToolUse)
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "matcher": "$TOOLS",
         "hooks": [
-          { "type": "command", "command": "bash $DEST/scripts/file-length-guard.sh", "timeout": 10 }
+          $(kernel_json PostToolUse)
         ]
       }
     ],
     "PreInvocation": [
-      { "type": "command", "command": "bash $DEST/scripts/file-length-guard.sh", "timeout": 10 }
+      $(kernel_json PreInvocation)
+    ],
+    "Stop": [
+      $(kernel_json Stop)
     ]
   }
 }

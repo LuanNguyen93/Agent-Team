@@ -49,6 +49,10 @@ for event in Stop SessionStart; do
   OUT="$(printf '{}' | bash "$BARE/hook.sh" "$event" 2>&1)"; RC=$?
   check "$event without a kernel is silent" "0:" "$RC:$OUT"
 done
+for event in SessionStart PreToolUse PostToolUse PreInvocation Stop; do
+  OUT="$(printf '{}' | bash "$BARE/hook.sh" agy "$event" 2>&1)"; RC=$?
+  check "Antigravity $event without a kernel answers {}" "0:{}" "$RC:$OUT"
+done
 printf '#!/usr/bin/env bash\nprintf "%%s|" "$@"\n' > "$TMP/args"; chmod +x "$TMP/args"
 check "recall passes every word on" "recall|a b|c|" "$(AGENT_TEAM_HOOK_BIN="$TMP/args" bash "$HOOK" recall "a b" c)"
 
@@ -75,7 +79,7 @@ case "$OUT" in *workflow-router*) nope "the routing opt-out does not hide the wa
 OUT="$(printf '{}' | AGENT_TEAM_NO_AUTOROUTE=1 AGENT_TEAM_HOOK_BIN="$TMP/stub" bash "$BARE/session-routing.sh")"
 check "the routing opt-out is silent when the kernel runs" "" "$OUT"
 OUT="$(printf '{"conversationId":"c"}' | bash "$BARE/session-routing.sh")"
-case "$OUT" in *"guards are OFF"*) nope "Antigravity, which has no kernel, is not warned" "$OUT" ;; *) ok "Antigravity, which has no kernel, is not warned" ;; esac
+case "$OUT" in *"guards are OFF"*) ok "Antigravity is told too" ;; *) nope "Antigravity is told too" "$OUT" ;; esac
 
 # The point of the kernel: one process per event, no node anywhere.
 for event in UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure Stop SessionStart; do

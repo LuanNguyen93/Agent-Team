@@ -3,14 +3,15 @@
 #
 #   build-antigravity.sh  derives the Antigravity plugin from the Claude Code
 #                         sources - manifest, hooks.json, converted agents.
-#   *.sh hooks            the Antigravity side of session-routing,
-#                         commit-attribution-guard and file-length-guard:
-#                         camelCase payload in, JSON answer out, no node.
+#   hooks.json            the Antigravity wiring: session-routing.sh and
+#                         hook.sh agy <Event>. What the guards decide is tested
+#                         in kernel/rust/tests; a stub stands in here.
 #
 # Runs without node on purpose: Antigravity's shell often has none, and the
 # hooks must not need it there.
 
 set -u
+unset AGENT_TEAM_HOOK_BIN AGENT_TEAM_NO_AUTOROUTE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD="$SCRIPT_DIR/../build-antigravity.sh"
@@ -92,16 +93,55 @@ BAD=""
 for f in "$DEST"/scripts/*.sh; do [ -x "$f" ] || BAD="$BAD $f"; done
 [ -z "$BAD" ] && ok "$t" || nope "$t" "$BAD"
 
-echo
-echo "hooks, Antigravity payload"
+t="ships the hook kernel, executable, without its source"
+BAD=""
+[ -f "$DEST/kernel/bin/MANIFEST" ] || BAD="no MANIFEST"
+[ -e "$DEST/kernel/rust" ] && BAD="$BAD kernel/rust"
+N=0
+for f in "$DEST"/kernel/bin/*/agent-team-hook*; do
+  [ -x "$f" ] || BAD="$BAD not-executable:$f"; N=$((N+1))
+done
+[ "$N" -eq 5 ] || BAD="$BAD binaries=$N"
+[ -z "$BAD" ] && ok "$t" || nope "$t" "$BAD"
 
-COMMON="\"conversationId\":\"conv-1\",\"workspacePaths\":[\"$WS\"],\"modelName\":\"auto\""
-hook() { # script payload - runs like Antigravity: sh -c, cwd = plugin root
+t="the shell guards are gone"
+BAD="$(ls "$DEST"/scripts/*-guard.sh "$SCRIPT_DIR"/../*-guard.sh 2>/dev/null)"
+[ -z "$BAD" ] && ok "$t" || nope "$t" "$BAD"
+
+t="hooks.json registers the events of the contract"
+WANT="SessionStart $DEST/scripts/session-routing.sh
+SessionStart $DEST/scripts/hook.sh agy SessionStart
+PreToolUse $DEST/scripts/hook.sh agy PreToolUse
+PostToolUse $DEST/scripts/hook.sh agy PostToolUse
+PreInvocation $DEST/scripts/hook.sh agy PreInvocation
+Stop $DEST/scripts/hook.sh agy Stop"
+GOT="$(awk '/^    "[A-Za-z]+": \[/ { split($0, q, "\""); event = q[2] }
+  match($0, /"command": "bash [^"]*"/) { print event " " substr($0, RSTART + 17, RLENGTH - 18) }' "$DEST/hooks.json")"
+[ "$GOT" = "$WANT" ] && ok "$t" || nope "$t" "$GOT"
+
+t="tool hooks match the same tools, and every handler has timeout 10"
+M='"matcher": "run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"'
+[ "$(grep -cF "$M" "$DEST/hooks.json")" = 2 ] && [ "$(grep -c '"timeout": 10 ' "$DEST/hooks.json")" = 6 ] \
+  && ok "$t" || nope "$t" "$(cat "$DEST/hooks.json")"
+
+echo
+echo "hooks, as Antigravity runs them"
+
+COMMON="\"conversationId\":\"conv-1\",\"rootConversationId\":\"conv-1\",\"workspacePaths\":[\"$WS\"],\"modelName\":\"auto\""
+SUB="\"conversationId\":\"conv-2\",\"rootConversationId\":\"conv-1\",\"workspacePaths\":[\"$WS\"]"
+printf '#!/usr/bin/env bash\n[ "$1" = --build-info ] && exit 0\nprintf "argv=%%s,%%s payload=%%s" "$1" "$2" "$(cat)"\n' > "$TMP/stub"
+chmod +x "$TMP/stub"
+hook() { # "script args" payload - runs like Antigravity: sh -c, cwd = plugin root
   (cd "$DEST" && printf '%s' "$2" | sh -c "bash ./scripts/$1" 2>/dev/null)
 }
-cmd_payload() {
-  printf '{%s,"toolCall":{"name":"run_command","args":{"CommandLine":"%s"}}}' "$COMMON" "$1"
-}
+
+t="every kernel hook reaches the kernel as: agy <Event>"
+BAD=""
+for e in SessionStart PreToolUse PostToolUse PreInvocation Stop; do
+  OUT="$(AGENT_TEAM_HOOK_BIN="$TMP/stub" hook "hook.sh agy $e" "{$COMMON}")"
+  [ "$OUT" = "argv=agy,$e payload={$COMMON}" ] || BAD="$BAD $e:$OUT"
+done
+[ -z "$BAD" ] && ok "$t" || nope "$t" "$BAD"
 
 t="session-routing injects a system message"
 OUT="$(hook session-routing.sh "{$COMMON}")"
@@ -113,45 +153,18 @@ OUT="$(hook session-routing.sh "{$COMMON}")"
 case "$OUT" in *"no UI surface"*) ok "$t" ;; *) nope "$t" "out='$OUT'" ;; esac
 rm -f "$WS/.agent-team.json"
 
-t="attribution guard: ordinary command -> allow"
-OUT="$(hook commit-attribution-guard.sh "$(cmd_payload 'git status')")"
-[ "$OUT" = '{"decision": "allow"}' ] && ok "$t" || nope "$t" "out='$OUT'"
-
-t="attribution guard: clean commit -> allow"
-OUT="$(hook commit-attribution-guard.sh "$(cmd_payload 'git commit -m \"fix: x\"')")"
-[ "$OUT" = '{"decision": "allow"}' ] && ok "$t" || nope "$t" "out='$OUT'"
-
-t="attribution guard: AI trailer -> deny"
-OUT="$(hook commit-attribution-guard.sh "$(cmd_payload 'git commit -m \"fix: x\\n\\nCo-Authored-By: Claude <noreply@anthropic.com>\"')")"
-case "$OUT" in '{"decision":"deny","reason":"Blocked:'*) ok "$t" ;; *) nope "$t" "out='$OUT'" ;; esac
-
-t="attribution guard: escaped robot badge -> deny"
-OUT="$(hook commit-attribution-guard.sh "$(cmd_payload 'gh pr create --body \"🤖 done\"')")"
-case "$OUT" in *'"decision":"deny"'*'robot badge'*) ok "$t" ;; *) nope "$t" "out='$OUT'" ;; esac
-
-t="attribution guard: opt-out -> allow"
-OUT="$(cd "$DEST" && printf '%s' "$(cmd_payload 'git commit -m \"Co-Authored-By: Claude\"')" | AGENT_TEAM_ALLOW_ATTRIBUTION=1 sh -c 'bash ./scripts/commit-attribution-guard.sh')"
-[ "$OUT" = '{"decision": "allow"}' ] && ok "$t" || nope "$t" "out='$OUT'"
-
-i=1; : > "$WS/big.ts"; while [ $i -le 820 ]; do echo "line $i" >> "$WS/big.ts"; i=$((i+1)); done
-edit_payload() { printf '{%s,"toolCall":{"name":"edit_file","args":{"Path":"%s","Target":"a","Replacement":"b"}}}' "$COMMON" "$1"; }
-invoke_payload() { printf '{%s,"invocationNum":%s,"initialNumSteps":3}' "$COMMON" "$1"; }
-
-t="file-length guard: PostToolUse always answers {}"
-OUT="$(hook file-length-guard.sh "$(edit_payload "$WS/big.ts")")"
+t="session-routing says nothing to a subagent"
+OUT="$(hook session-routing.sh "{$SUB}")"
 [ "$OUT" = "{}" ] && ok "$t" || nope "$t" "out='$OUT'"
 
-t="file-length guard: next PreInvocation delivers the note"
-OUT="$(hook file-length-guard.sh "$(invoke_payload 1)")"
-case "$OUT" in '{"injectSteps":[{"ephemeralMessage":"File length: '*'820 lines'*) ok "$t" ;; *) nope "$t" "out='$OUT'" ;; esac
-
-t="file-length guard: the note is delivered once"
-OUT="$(hook file-length-guard.sh "$(invoke_payload 2)")"
-[ "$OUT" = "{}" ] && ok "$t" || nope "$t" "out='$OUT'"
-
-t="file-length guard: once per file per conversation"
-hook file-length-guard.sh "$(edit_payload "$WS/big.ts")" >/dev/null
-OUT="$(hook file-length-guard.sh "$(invoke_payload 3)")"
+t="a kernel that cannot run is reported inside the one JSON object"
+OUT="$(AGENT_TEAM_HOOK_BIN="$TMP/nokernel" hook session-routing.sh "{$COMMON}")"
+case "$OUT" in '{"injectSteps"'*"guards are OFF"*'"}}]}') ok "$t" ;; *) nope "$t" "out='$OUT'" ;; esac
+t="with routing off, only the warning is injected"
+OUT="$(AGENT_TEAM_NO_AUTOROUTE=1 AGENT_TEAM_HOOK_BIN="$TMP/nokernel" hook session-routing.sh "{$COMMON}")"
+case "$OUT" in *workflow-router*) nope "$t" "out='$OUT'" ;; '{"injectSteps"'*"guards are OFF"*'"}}]}') ok "$t" ;; *) nope "$t" "out='$OUT'" ;; esac
+t="routing off and a working kernel answers {}"
+OUT="$(AGENT_TEAM_NO_AUTOROUTE=1 hook session-routing.sh "{$COMMON}")"
 [ "$OUT" = "{}" ] && ok "$t" || nope "$t" "out='$OUT'"
 
 echo
