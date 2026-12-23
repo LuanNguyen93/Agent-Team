@@ -290,7 +290,10 @@ fn more_than_8_linked_worktrees_are_pointed_out() {
 
     let note = started(&env, &[]);
 
-    for part in ["9 linked worktrees", "bash \"/plug/scripts/worktree.sh\" list"] {
+    for part in [
+        "9 linked worktrees",
+        "bash \"/plug/scripts/worktree.sh\" list",
+    ] {
         assert!(note.contains(part), "{part}: {note}");
     }
     assert_eq!(note.lines().count(), 1, "{note}");
