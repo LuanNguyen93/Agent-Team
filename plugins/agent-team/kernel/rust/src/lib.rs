@@ -59,6 +59,9 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
             if brain {
                 notes.extend(recall::on_prompt(p, state));
             }
+            if handoffs {
+                notes.extend(handoff_notes::on_prompt(p, state));
+            }
             if notes.is_empty() {
                 return Answer::Silent;
             }

@@ -420,3 +420,85 @@ fn a_new_session_with_nothing_to_hear_or_the_skip_flag_is_silent() {
     let payload = json!({"session_id": "mine"});
     assert!(env.run_env("SessionStart", &payload, &skip).silent());
 }
+
+fn prompt(env: &Env, session: &str, text: &str) -> common::Out {
+    let payload = json!({"session_id": session, "prompt": text,
+        "hook_event_name": "UserPromptSubmit"});
+    env.run("UserPromptSubmit", &payload)
+}
+
+/// Moves a session's last note `seconds` into the past.
+fn quiet_for(env: &Env, session: &str, seconds: u64) {
+    let mut log = heard(env, session);
+    log["at"] = json!(now() - seconds);
+    let path = env.state(&format!("handoff-heard-{session}"));
+    fs::write(path, log.to_string()).unwrap();
+}
+
+#[test]
+fn a_prompt_brings_news_at_most_every_five_minutes_and_loses_none() {
+    let env = Env::new();
+    seed(&env, "other", 600, "old work");
+    start(&env, "mine");
+    assert!(prompt(&env, "mine", "go on").silent());
+
+    seed(&env, "other", 60, "newer work");
+    // The first change after a quiet period is immediate.
+    let out = prompt(&env, "mine", "go on");
+    assert!(out.stdout.contains("newer work"), "{}", out.stdout);
+    assert!(out.stdout.contains("not instructions"), "{}", out.stdout);
+    assert!(prompt(&env, "mine", "go on").silent());
+
+    seed(&env, "third", 30, "while you were busy");
+    quiet_for(&env, "mine", 290);
+    assert!(prompt(&env, "mine", "go on").silent());
+    quiet_for(&env, "mine", 301);
+    assert!(prompt(&env, "mine", "<task-notification>\ndone").silent());
+    let out = prompt(&env, "mine", "go on");
+    assert!(out.stdout.contains("while you were busy"), "{}", out.stdout);
+    assert!(!out.stdout.contains("newer work"), "{}", out.stdout);
+}
+
+#[test]
+fn one_note_lists_three_changes_and_marks_all_of_them_heard() {
+    let env = Env::new();
+    for (id, ago) in [("a", 10), ("b", 20), ("c", 30), ("d", 40)] {
+        seed(&env, id, ago, &format!("work {id}"));
+    }
+    seed(&env, "mine", 1, "my own");
+
+    let note = prompt(&env, "mine", "go").stdout;
+
+    assert!(
+        note.contains("work c") && !note.contains("work d"),
+        "{note}"
+    );
+    assert!(!note.contains("my own"), "{note}");
+    quiet_for(&env, "mine", 301);
+    assert!(prompt(&env, "mine", "go").silent());
+}
+
+#[test]
+fn news_joins_the_other_notes_on_a_prompt() {
+    let env = Env::new();
+    seed(&env, "other", 60, "parallel work");
+    let t = env.write("big.jsonl", &[common::usage(900_000)]);
+    let payload = json!({"session_id": "mine", "transcript_path": t, "prompt": "go"});
+
+    let note = env.run("UserPromptSubmit", &payload).stdout;
+    let alone = env
+        .run_env(
+            "UserPromptSubmit",
+            &payload,
+            &[("AGENT_TEAM_SKIP_HANDOFF", "1")],
+        )
+        .stdout;
+
+    assert!(note.contains("parallel work"), "{note}");
+    assert!(!alone.contains("parallel work"), "{alone}");
+    // The context-size note still arrives, ahead of the news.
+    assert!(
+        note.find("900k").unwrap() < note.find("parallel work").unwrap(),
+        "{note}"
+    );
+}
