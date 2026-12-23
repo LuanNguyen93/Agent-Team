@@ -100,7 +100,9 @@ mvn verify sonar:sonar
 ./gradlew build sonarqube
 
 # .NET
-dotnet sonarscanner begin /k:"<key>" && dotnet build && dotnet sonarscanner end
+dotnet sonarscanner begin /k:"<key>"
+dotnet build
+dotnet sonarscanner end
 ```
 
 Analysis must run **after** the test/coverage step, and the coverage report path

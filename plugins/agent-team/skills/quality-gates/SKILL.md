@@ -194,7 +194,7 @@ a commit, not in a tag, not in a PR body, in any repository this team works in.
 The harness adds one by default at message-composition time; this convention
 overrides that default everywhere, not only in the plugin's own repo.
 
-`scripts/commit-attribution-guard.sh` enforces it: a `git commit`, `git tag` or
+The hook kernel (`scripts/hook.sh`) enforces it: a `git commit`, `git tag` or
 PR-creating command carrying attribution is blocked before it runs.
 
 The reason is not modesty. A commit's authorship line is a statement about who

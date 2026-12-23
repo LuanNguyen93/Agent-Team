@@ -61,7 +61,8 @@ binaries that land after the version that needs them reach nobody.
   with every guard off.
 - About 2.5 MB of binaries per kernel release, permanently in history.
 - `aarch64-unknown-linux-musl` is built but not run by CI, as in ADR-0002.
-- Antigravity keeps `commit-attribution-guard.sh` and `file-length-guard.sh`,
-  which need no node. Their pattern lists have to be kept in step by hand.
+- Antigravity kept `commit-attribution-guard.sh` and `file-length-guard.sh`,
+  whose pattern lists had to be kept in step by hand. Since 0.14.0 it runs the
+  same kernel through `hook.sh agy <Event>` and both scripts are gone.
 - `run-gates.sh` still uses node to read `package.json`. It runs on task
   completion, not on every tool call.

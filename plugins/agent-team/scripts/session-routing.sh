@@ -18,20 +18,44 @@ PAYLOAD="$(cat)"
 AGY=0
 agy_is_payload "$PAYLOAD" && AGY=1
 
+# An Antigravity subagent fires its own SessionStart. It was dispatched with its
+# task, so routing and notes are for the root conversation only.
+if [ "$AGY" = "1" ]; then
+  ROOT_ID="$(agy_string_field "$PAYLOAD" rootConversationId)"
+  if [ -n "$ROOT_ID" ] && [ "$ROOT_ID" != "$(agy_string_field "$PAYLOAD" conversationId)" ]; then
+    echo '{}'
+    exit 0
+  fi
+fi
+
+# Antigravity takes one JSON object; Claude Code takes plain text.
+say() {
+  if [ "$AGY" = "1" ]; then
+    printf '{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}\n' "$(agy_json_string "$1")"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
 # The per-tool-call guards all live in the hook kernel. If it cannot run here
 # they are silently off, which looks exactly like "nothing to report" - so say
 # it, even to someone who opted out of routing. --check also restores a lost
-# executable bit. Antigravity does not use the kernel.
+# executable bit.
 WARNING=""
-if [ "$AGY" = "0" ] && ! PROBLEM="$(bash "$(dirname "$0")/hook.sh" --check 2>/dev/null)"; then
+if ! PROBLEM="$(bash "$(dirname "$0")/hook.sh" --check 2>/dev/null)"; then
+  if [ "$AGY" = "1" ]; then
+    UNCHECKED="Nothing will check commit attribution, worktree pruning or file length, and no
+session memory is kept or recalled."
+  else
+    UNCHECKED="Nothing will check commit attribution, tier delegation, context size, heavy
+loads, subagent budgets or file length."
+  fi
   WARNING="agent-team guards are OFF in this session: ${PROBLEM:-the hook kernel failed}.
-Nothing will check commit attribution, tier delegation, context size, heavy
-loads, subagent budgets or file length. Tell the user once, in one line."
+$UNCHECKED Tell the user once, in one line."
 fi
 
 if [ "${AGENT_TEAM_NO_AUTOROUTE:-}" = "1" ]; then
-  [ "$AGY" = "1" ] && echo '{}'
-  [ -z "$WARNING" ] || printf '%s\n' "$WARNING"
+  if [ -n "$WARNING" ]; then say "$WARNING"; elif [ "$AGY" = "1" ]; then echo '{}'; fi
   exit 0
 fi
 
@@ -76,10 +100,6 @@ fi
 
 $WARNING"
 
-if [ "$AGY" = "1" ]; then
-  printf '{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}\n' "$(agy_json_string "$MSG")"
-else
-  printf '%s\n' "$MSG"
-fi
+say "$MSG"
 
 exit 0

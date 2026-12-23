@@ -88,11 +88,163 @@ done
 chmod +x "$OUT"/scripts/*.sh "$OUT"/scripts/*.py 2>/dev/null || true
 chmod +x "$OUT"/skills/*/scripts/*.py 2>/dev/null || true
 
+# The hook kernel: binaries and MANIFEST only, never the Rust source.
+if [ -d "$SRC/kernel/bin" ]; then
+  mkdir -p "$OUT/kernel"
+  cp -R "$SRC/kernel/bin" "$OUT/kernel/bin"
+  chmod +x "$OUT"/kernel/bin/*/agent-team-hook* 2>/dev/null || true
+else
+  echo "warning: no hook kernel in $SRC/kernel/bin; the guards will be off." >&2
+fi
+
 # Skills, converted commands among them, call scripts through
 # ${CLAUDE_PLUGIN_ROOT}, which Antigravity never sets. Bake in the install path.
+#
+# A call of a .sh script also changes shape. On Windows, Antigravity runs
+# commands in PowerShell 5.1, where a quoted path followed by arguments is a
+# parse error and `bash` may be the WSL stub, so the call goes through this
+# plugin's bash.cmd. A trailing \ of such a call or a Python one becomes a
+# backtick, which is how PowerShell continues a line.
+WINDOWS=0
+case "${OSTYPE:-}" in msys*|cygwin*|win32*) WINDOWS=1 ;; esac
+
+bake_paths() { # stdin to stdout
+  AGY_DEST="$DEST" AGY_WINDOWS="$WINDOWS" LC_ALL=C awk '
+    BEGIN {
+      dest = ENVIRON["AGY_DEST"]; windows = ENVIRON["AGY_WINDOWS"]
+      apos = sprintf("%c", 39)
+      root = "${CLAUDE_PLUGIN_ROOT}"
+      call = "(bash )?\"?[$][{]CLAUDE_PLUGIN_ROOT[}]/[A-Za-z0-9_./-]+[.]sh\"?"
+    }
+    function single_quoted(s) { gsub(apos, apos apos, s); return apos s apos }
+    function double_quoted(s,   i, c, out) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (index("\\\"$`", c)) out = out "\\"
+        out = out c
+      }
+      return "\"" out "\""
+    }
+    function command_for(found,   opened, closed, path, text) {
+      sub(/^bash /, "", found)
+      opened = sub(/^"/, "", found)
+      closed = sub(/"$/, "", found)
+      path = dest substr(found, length(root) + 1)
+      if (windows == "1") text = "& " single_quoted(dest "/bash.cmd") " " single_quoted(path)
+      else text = "bash " double_quoted(path)
+      # A quote without its partner belongs to the surrounding text.
+      if (opened && !closed) text = "\"" text
+      if (closed && !opened) text = text "\""
+      return text
+    }
+    {
+      rest = $0; line = ""; called = 0
+      while (match(rest, call)) {
+        line = line substr(rest, 1, RSTART - 1) command_for(substr(rest, RSTART, RLENGTH))
+        rest = substr(rest, RSTART + RLENGTH)
+        called = 1
+      }
+      line = line rest
+      rest = line; line = ""
+      while ((at = index(rest, root))) {
+        line = line substr(rest, 1, at - 1) dest
+        rest = substr(rest, at + length(root))
+      }
+      line = line rest
+      if (line ~ /^(python3|uv run) /) called = 1
+      if (windows == "1" && (called || continued) && line ~ /\\\r?$/) {
+        sub(/[ \t]*\\\r?$/, " `", line)
+        continued = 1
+      } else continued = 0
+      print line
+    }
+  '
+}
+
+# Antigravity reads no when_to_use: fold it into description, at most 1,024
+# characters. Triggers matter more than detail, so an overflow is cut from the
+# description, at a sentence end. LC_ALL=C counts bytes, never more than that.
+merge_description() { # SKILL.md on stdin, to stdout
+  LC_ALL=C awk '
+    BEGIN { apos = sprintf("%c", 39); max = 1024 }
+    function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
+    # The value of the key on line i, whatever YAML scalar style it uses.
+    function value(i,   s, more, q) {
+      s = fm[i]; sub(/^[^:]*:/, "", s); s = trim(s)
+      if (s ~ /^[>|][+-]?$/) s = ""
+      while (++i <= n && fm[i] ~ /^[ \t]/) { more = trim(fm[i]); s = (s == "" ? more : s " " more) }
+      q = substr(s, 1, 1)
+      if (length(s) > 1 && (q == "\"" || q == apos) && substr(s, length(s)) == q) {
+        s = substr(s, 2, length(s) - 2)
+        if (q == apos) gsub(apos apos, apos, s)
+        else s = unescape(s)
+      }
+      return s
+    }
+    function unescape(s,   i, c, out) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\") c = substr(s, ++i, 1)
+        out = out c
+      }
+      return out
+    }
+    function escape(s,   i, c, out) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" || c == "\"") out = out "\\"
+        out = out c
+      }
+      return out
+    }
+    # The whole sentences of s that fit in limit characters.
+    function sentences(s, limit,   i, end) {
+      if (length(s) <= limit) return s
+      for (i = 1; i <= limit; i++)
+        if (index(".!?", substr(s, i, 1)) && substr(s, i + 1, 1) == " ") end = i
+      return substr(s, 1, end)
+    }
+    function merged(d, w,   out) {
+      if (w == "") out = d
+      else {
+        if (d != "" && d !~ /[.!?]$/) d = d "."
+        d = sentences(d, max - length(w) - 1)
+        out = (d == "" ? w : d " " w)
+      }
+      if (length(out) <= max) return out
+      d = sentences(out, max)
+      if (d != "") return d
+      d = substr(out, 1, max); sub(/ [^ ]*$/, "", d)
+      return d
+    }
+    function emit(   i, d, w) {
+      for (i = 1; i <= n; i++) {
+        if (fm[i] ~ /^description:/) d = value(i)
+        if (fm[i] ~ /^when_to_use:/) w = value(i)
+      }
+      for (i = 1; i <= n; i++) {
+        if (fm[i] ~ /^[^ \t]/) skip = 0
+        if (fm[i] ~ /^description:/) { print "description: \"" escape(merged(d, w)) "\""; skip = 1 }
+        if (fm[i] ~ /^when_to_use:/) skip = 1
+        if (!skip) print fm[i]
+      }
+    }
+    NR == 1 && /^---\r?$/ { inside = 1; print; next }
+    inside && /^---\r?$/ { emit(); inside = 0; print; next }
+    inside { fm[++n] = $0; next }
+    { print }
+  '
+}
+
+rewrite() { # file, then the filter to run over it
+  "$2" < "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+find "$OUT/skills" -name SKILL.md -type f | while IFS= read -r f; do
+  rewrite "$f" merge_description
+done
 find "$OUT/skills" -name '*.md' -type f | while IFS= read -r f; do
-  if grep -q 'CLAUDE_PLUGIN_ROOT' "$f"; then
-    sed -e "s#\${CLAUDE_PLUGIN_ROOT}#$DEST#g" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  if grep -qE 'CLAUDE_PLUGIN_ROOT|^(python3|uv run) ' "$f"; then
+    rewrite "$f" bake_paths
   fi
 done
 
@@ -109,34 +261,44 @@ cat > "$OUT/plugin.json" <<EOF
 EOF
 
 # --- hooks --------------------------------------------------------------------
-# Commands run via `sh -c` with the plugin root as working directory. Call bash
-# explicitly so a lost executable bit cannot disable a hook. Only the hooks
-# that understand Antigravity's payload are registered; the rest read Claude
-# Code fields and would fail open on every call.
+# Hooks run with the plugin folder as working directory, so the script paths are
+# relative: an absolute one would need quoting for a home folder with a space.
+# Call bash explicitly so a lost executable bit cannot disable a hook. The guards
+# and session memory are the hook kernel's `agy` mode.
+command_json() { # script and arguments, relative to scripts/
+  printf '{ "type": "command", "command": "bash scripts/%s", "timeout": 10 }' "$1"
+}
+kernel_json() { command_json "hook.sh agy $1"; }
+TOOLS="run_command|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"
+
 cat > "$OUT/hooks.json" <<EOF
 {
   "agent-team": {
     "SessionStart": [
-      { "type": "command", "command": "bash $DEST/scripts/session-routing.sh", "timeout": 10 }
+      $(command_json session-routing.sh),
+      $(kernel_json SessionStart)
     ],
     "PreToolUse": [
       {
-        "matcher": "run_command",
+        "matcher": "$TOOLS",
         "hooks": [
-          { "type": "command", "command": "bash $DEST/scripts/commit-attribution-guard.sh", "timeout": 10 }
+          $(kernel_json PreToolUse)
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "matcher": "$TOOLS",
         "hooks": [
-          { "type": "command", "command": "bash $DEST/scripts/file-length-guard.sh", "timeout": 10 }
+          $(kernel_json PostToolUse)
         ]
       }
     ],
     "PreInvocation": [
-      { "type": "command", "command": "bash $DEST/scripts/file-length-guard.sh", "timeout": 10 }
+      $(kernel_json PreInvocation)
+    ],
+    "Stop": [
+      $(kernel_json Stop)
     ]
   }
 }
@@ -153,7 +315,17 @@ if exist "C:\Program Files\Git\bin\bash.exe" set "BASH_EXE=C:\Program Files\Git\
 if not defined BASH_EXE if exist "C:\Program Files\Git\usr\bin\bash.exe" set "BASH_EXE=C:\Program Files\Git\usr\bin\bash.exe"
 if not defined BASH_EXE set "BASH_EXE=bash.exe"
 "%BASH_EXE%" %*
-exit /b %ERRORLEVEL%
+set "RC=%ERRORLEVEL%"
+if "%RC%"=="0" exit /b 0
+rem Antigravity's terminal sandbox keeps Git Bash from starting, often silently.
+"%BASH_EXE%" -c "exit 0" >nul 2>&1
+if errorlevel 1 goto nobash
+if not "%ERRORLEVEL%"=="0" goto nobash
+exit /b %RC%
+:nobash
+echo Git Bash did not start, so the script has not run: the terminal sandbox blocks it. 1>&2
+echo Run this same command again with BypassSandbox set to true; the usual approval still applies. 1>&2
+exit /b %RC%
 EOF
 
 # --- agents -------------------------------------------------------------------
@@ -204,6 +376,13 @@ convert_agent() {
     echo "Antigravity note: there is no Skill tool here. Wherever this prompt says to"
     echo "load a skill, read its SKILL.md with view_file instead, and its"
     echo "\`references/\` files the same way when the SKILL.md points to them."
+    if [ "$name" = router ]; then
+      echo "You were already dispatched. Do not route or dispatch again: classify the"
+      echo "request with \`workflow-router\` and report back."
+    else
+      echo "You were already dispatched. Do not load \`workflow-router\`, even where this"
+      echo "prompt names it: do the task you were given."
+    fi
     if [ -n "$skills" ]; then
       echo "Your skills:"
       printf '%s\n' "$skills" | while IFS= read -r s; do
@@ -220,7 +399,7 @@ convert_agent() {
     echo "Only pause or stop when blocked by an unresolvable error, an invariant violation,"
     echo "or when your task is complete. Deliver your final report directly upon completion."
     echo
-    printf '%s\n' "$body" | sed -e "s#\${CLAUDE_PLUGIN_ROOT}#$DEST#g"
+    printf '%s\n' "$body" | bake_paths
   } > "$dst"
 }
 

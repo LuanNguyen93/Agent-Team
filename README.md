@@ -48,14 +48,34 @@ Then, in a project:
 
 ### Antigravity
 
-Antigravity reads the same folder names with different contents. Do not point
-it at this tree; build its own edition instead:
+Needs `agy` 1.5.30 or later. Antigravity reads the same folder names with
+different contents. Do not point it at this tree; build its own edition instead:
 
 ```bash
 bash plugins/agent-team/scripts/build-antigravity.sh   # installs to ~/.gemini/config/plugins/agent-team
 ```
 
-Restart Antigravity afterwards, and rebuild whenever the plugin changes. See
+Restart Antigravity afterwards. Claude Code's plugin update does not update this
+edition; `/upgrade` in Claude Code does (or run the build again).
+
+What works there:
+
+- the agents and skills, with the commands as skills
+- the attribution and prune guards, which block the call
+- file-length and touched-file notes, recall and capture of lessons, and
+  handoff notes between sessions
+
+What does not: the tier, delegation, context-budget and heavy-load guards, and
+the task-completion gate, are Claude Code only.
+
+On Windows the terminal sandbox stops Git Bash, which the plugin's scripts need.
+The agent is told to repeat such a call outside the sandbox, so expect an
+approval prompt for it.
+
+`CLAUDE.md` is not read there. Put personal rules in
+`~/.gemini/config/AGENTS.md` and project rules in `AGENTS.md`.
+
+Tested on the CLI, not in the IDE. See
 [`docs/HARNESS-NOTES.md`](docs/HARNESS-NOTES.md) section 17 for what differs.
 
 ## Commands
@@ -67,7 +87,7 @@ Restart Antigravity afterwards, and rebuild whenever the plugin changes. See
 | `/ship` | Gates, review, verification, an atomic commit, then push, PR and merge as far as your `CLAUDE.md` says |
 | `/stack-init` | Detect the stack and record its gate commands |
 | `/pulse [daily\|weekly]` | Generate multi-job daily/weekly progress report & copy-paste standups |
-| `/upgrade` | Run gates, sync upstream, and self-upgrade across Claude, Antigravity, and Codex |
+| `/upgrade` | Update Claude Code, Antigravity (if present) and Codex, and report each; run from the repository, it gates first |
 | `/agent-team:review-panel` | Multi-lens review with adversarial verification (workflow) |
 
 Commands also resolve under their namespaced form, `/agent-team:build`. Use that

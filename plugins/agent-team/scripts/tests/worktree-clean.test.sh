@@ -109,4 +109,55 @@ fresh; donewt genv; donewt gok; echo dirty >> "$WTS/genv/a.txt"
 GIT_DIR="$REPO/.git" GIT_WORK_TREE="$REPO" run clean --yes
 check "an inherited GIT_DIR is ignored" '[ -f "$WTS/genv/genv.txt" ] && [ ! -e "$WTS/gok" ]'
 
+# Sessions keep working while clean runs: what decides a removal is read again
+# after the one before it.
+fresh; donewt a1; donewt b2; donewt c3; donewt d4; session s0 /elsewhere 60
+record="$(sed "s#/elsewhere#$WTS/c3#" "$REPO/.git/agent-team/handoff/s0.json")"
+mkdir "$ROOT/shim4"; cat > "$ROOT/shim4/git" <<EOS
+#!/usr/bin/env bash
+case "\$*" in "worktree remove "*/a1)
+  "$(command -v git)" worktree lock "$WTS/b2"
+  printf '%s' '$record' > "$REPO/.git/agent-team/handoff/s1.json"
+  "$(command -v git)" worktree add -q -b late "$WTS/d4/node_modules/late" origin/uat 2>/dev/null ;;
+esac
+exec "$(command -v git)" "\$@"
+EOS
+chmod +x "$ROOT/shim4/git"; PATH="$ROOT/shim4:$PATH"; hash -r
+run clean --yes
+PATH="${PATH#"$ROOT/shim4:"}"; hash -r
+check "a lock, a session and a worktree that appear between removals are seen" \
+  '[ ! -e "$WTS/a1" ] && there b2 && why b2 locked && there c3 && why c3 session && there d4 && why d4 "contains another worktree"'
+
+# Starting a process is what costs on Windows, so count them, not seconds. A
+# stand-in cygpath makes Linux and macOS take the Git Bash path too.
+SHIM="$TMP/count"; LOG="$TMP/launches"; mkdir "$SHIM"
+for tool in git tr sed grep awk find date sort dirname cmp cat ls head cygpath; do
+  real="$(command -v "$tool")" || real=""
+  [ -n "$real" ] || continue
+  printf '#!/bin/sh\necho %s >> "%s"\nexec "%s" "$@"\n' "$tool" "$LOG" "$real" > "$SHIM/$tool"
+done
+[ -e "$SHIM/cygpath" ] || cat > "$SHIM/cygpath" <<EOS
+#!/bin/sh
+echo cygpath >> "$LOG"
+[ "\$1" != -m ] || shift
+[ "\$1" != -f ] || exec "$(command -v cat)"
+printf '%s\\n' "\$@"
+EOS
+chmod +x "$SHIM"/*
+# counted - preview and print "<all launches> <cygpath launches>".
+counted() {
+  : > "$LOG"; PATH="$SHIM:$PATH"; hash -r; run clean; PATH="${PATH#"$SHIM:"}"; hash -r
+  printf '%s %s' "$(grep -c . "$LOG")" "$(grep -c '^cygpath$' "$LOG")"
+}
+more() { for ((n = $1; n <= $2; n++)); do donewt "n$n"; echo A=1 > "$WTS/n$n/.env"; done; }
+fresh; echo A=1 > "$REPO/.env"; session s1 /elsewhere/one 60; session s2 'D:\\\\elsewhere' 60
+more 1 4; read -r all4 _ <<< "$(counted)"
+more 5 8; read -r all8 cyg8 <<< "$(counted)"
+more 9 16; read -r all16 cyg16 <<< "$(counted)"
+OUT="launches: 4 worktrees $all4, 8 $all8, 16 $all16; cygpath: 8 $cyg8, 16 $cyg16"; RC=0
+check "launches grow in step with the number of worktrees" '[ $(( (all16 - all8) / 8 )) -le $(( (all8 - all4) / 4 + 2 )) ]'
+check "each worktree costs a bounded number of launches" '[ $(( (all16 - all8) / 8 )) -le 32 ]'
+check "paths are converted in batches, not two at a time" '[ $(( (cyg16 - cyg8) / 8 )) -le 3 ]'
+echo "  ($OUT)"
+
 finish
