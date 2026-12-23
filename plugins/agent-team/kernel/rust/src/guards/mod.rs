@@ -18,6 +18,7 @@ pub mod subagent;
 mod taken;
 pub mod tier;
 pub mod touched;
+mod unfinished;
 
 /// Past this many tokens the context is itself the dominant cost of a session.
 pub(crate) fn context_limit() -> u64 {
