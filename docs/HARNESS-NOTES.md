@@ -313,6 +313,11 @@ Observed on agy 1.6.1:
 - A command that exits non-zero leaves `error` empty; the `result` text says
   `Command exited with code N.`
 - `ANTIGRAVITY_CONVERSATION_ID` is set for the commands the agent runs.
+- On Windows the terminal sandbox keeps Git Bash from starting: exit code 1 or
+  `0xC0000142`, often with no output. In December 2026 all 9 sandboxed script
+  calls on one machine failed and all 14 with `BypassSandbox` ran. The built
+  `bash.cmd` detects this and tells the agent to repeat the call that way, which
+  still goes through the normal approval. Hooks run outside the sandbox.
 - Listing both `view_file` and `read_file` in an agent's `tools` stops the
   subagent from starting (tool name conflict).
 - On Windows without `pwsh`, the agent's commands run in Windows PowerShell 5.1.

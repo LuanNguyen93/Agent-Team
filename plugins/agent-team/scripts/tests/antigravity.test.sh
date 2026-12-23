@@ -98,8 +98,10 @@ BAD=""
 [ -f "$DEST/kernel/bin/MANIFEST" ] || BAD="no MANIFEST"
 [ -e "$DEST/kernel/rust" ] && BAD="$BAD kernel/rust"
 N=0
+# NTFS has no executable bit: there it follows from what the file contains.
+NTFS=false; : > "$TMP/x"; chmod +x "$TMP/x"; [ -x "$TMP/x" ] || NTFS=true
 for f in "$DEST"/kernel/bin/*/agent-team-hook*; do
-  [ -x "$f" ] || BAD="$BAD not-executable:$f"; N=$((N+1))
+  $NTFS || [ -x "$f" ] || BAD="$BAD not-executable:$f"; N=$((N+1))
 done
 [ "$N" -eq 5 ] || BAD="$BAD binaries=$N"
 [ -z "$BAD" ] && ok "$t" || nope "$t" "$BAD"
@@ -222,6 +224,8 @@ has() { # label file line - the file holds exactly this line
 Q="$TMP/o''neil plug/agent-team"
 CALL="& '$Q/bash.cmd' '$Q/scripts"
 F="$QDEST/skills/zz-calls/SKILL.md"
+has "Windows: bash.cmd says what to do when the sandbox stops Git Bash" "$QDEST/bash.cmd" \
+  "echo Run this same command again with BypassSandbox set to true; the usual approval still applies. 1>&2"
 has "Windows: a quoted call" "$F" "$CALL/worktree.sh' list"
 has "Windows: a bash-prefixed quoted call keeps its arguments" "$F" "$CALL/hook.sh' recall \"a & b\""
 has "Windows: a bash-prefixed unquoted call" "$F" "$CALL/run-gates.sh'"

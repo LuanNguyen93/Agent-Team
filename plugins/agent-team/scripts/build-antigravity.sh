@@ -315,7 +315,17 @@ if exist "C:\Program Files\Git\bin\bash.exe" set "BASH_EXE=C:\Program Files\Git\
 if not defined BASH_EXE if exist "C:\Program Files\Git\usr\bin\bash.exe" set "BASH_EXE=C:\Program Files\Git\usr\bin\bash.exe"
 if not defined BASH_EXE set "BASH_EXE=bash.exe"
 "%BASH_EXE%" %*
-exit /b %ERRORLEVEL%
+set "RC=%ERRORLEVEL%"
+if "%RC%"=="0" exit /b 0
+rem Antigravity's terminal sandbox keeps Git Bash from starting, often silently.
+"%BASH_EXE%" -c "exit 0" >nul 2>&1
+if errorlevel 1 goto nobash
+if not "%ERRORLEVEL%"=="0" goto nobash
+exit /b %RC%
+:nobash
+echo Git Bash did not start, so the script has not run: the terminal sandbox blocks it. 1>&2
+echo Run this same command again with BypassSandbox set to true; the usual approval still applies. 1>&2
+exit /b %RC%
 EOF
 
 # --- agents -------------------------------------------------------------------
