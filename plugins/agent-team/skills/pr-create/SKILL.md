@@ -73,7 +73,8 @@ body, then write the body to a scratch `.md` file for the create call.
 The create script refuses to run from a branch that is ahead of, behind, or
 without an upstream - a PR built from a stale remote reviews code nobody can
 see. When `hasUpstream` is false or `aheadOfUpstream > 0`, push first
-(`git push -u origin <branch>`), with the user's say-so.
+(`git push -u origin <branch>`), with the user's say-so. A push step in their
+`CLAUDE.md` is that say-so.
 
 ## 5. Create
 

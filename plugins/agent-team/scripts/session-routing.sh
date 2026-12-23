@@ -48,6 +48,8 @@ design software in this session:
   that wrote the code.
 - Autonomous execution: Make decisions and proceed through implementation and
   testing without pausing for routine approval. Deliver final report on completion.
+- Work is not finished at "tests pass". If CLAUDE.md gives finishing steps
+  (commit, push, PR, merge), do every one it allows, in order, before reporting.
 
 Answer questions directly; this applies to build requests, not to explanations.'
 
