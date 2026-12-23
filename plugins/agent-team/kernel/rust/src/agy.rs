@@ -9,7 +9,7 @@
 mod queue;
 mod translate;
 
-use crate::guards::{attribution, prune, touched};
+use crate::guards::{attribution, handoff_agy, prune, touched};
 use crate::state::State;
 use queue::Queue;
 use serde_json::{json, Value};
@@ -22,11 +22,17 @@ pub fn run(event: &str, raw: &[u8]) -> String {
 }
 
 fn answer(event: &str, raw: &[u8]) -> Option<Value> {
-    let call = Call::read(&serde_json::from_slice(raw).ok()?)?;
+    let raw = serde_json::from_slice(raw).ok()?;
+    let call = Call::read(&raw)?;
     match event {
         "PreToolUse" => pre_tool(&call),
         "PostToolUse" => post_tool(&call),
         "PreInvocation" => pre_invocation(&call),
+        // Never says anything: it only leaves a record.
+        "Stop" => {
+            handoff_agy::on_stop(&call.payload, &raw);
+            None
+        }
         _ => None,
     }
 }

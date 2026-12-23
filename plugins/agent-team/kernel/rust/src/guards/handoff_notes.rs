@@ -1,6 +1,7 @@
 //! What other sessions hear of the records `handoff` leaves (docs/adr/0011).
 
-use super::handoff::{clip, locate, now, strings};
+use super::handoff::{clip, file_name, locate, now, strings};
+use super::handoff_agy::HARNESS;
 use crate::payload::Payload;
 use crate::state::State;
 use serde_json::{json, Map, Value};
@@ -67,13 +68,29 @@ pub(super) fn age(updated: u64) -> String {
 }
 
 impl Record {
+    /// Names a session that `claude --continue` cannot resume, and what can.
+    fn harness(&self) -> String {
+        if self.body["harness"] != HARNESS {
+            return String::new();
+        }
+        // Only an id that could name a record goes into a command line.
+        match file_name(&self.id, "json") {
+            Some(_) => format!(
+                ", Antigravity session (resume: agy --conversation {})",
+                self.id
+            ),
+            None => ", Antigravity session".into(),
+        }
+    }
+
     fn summary(&self) -> String {
         let field = |name: &str| self.body[name].as_str().unwrap_or("");
         let mut text = format!(
-            "- {}, {}, branch {}",
+            "- {}, {}, branch {}{}",
             line(field("env"), 20),
             age(self.updated),
-            line(field("branch"), 80)
+            line(field("branch"), 80),
+            self.harness()
         );
         let request = strings(&self.body["requests"]).pop().unwrap_or_default();
         for (label, value, max) in [
@@ -94,10 +111,11 @@ impl Record {
     fn full(&self) -> String {
         let field = |name: &str| self.body[name].as_str().unwrap_or("");
         let mut text = format!(
-            "## {}, {}, branch {}\ncwd: {}\nrecord: {}\ntranscript: {}\n",
+            "## {}, {}, branch {}{}\ncwd: {}\nrecord: {}\ntranscript: {}\n",
             field("env"),
             age(self.updated),
             field("branch"),
+            self.harness(),
             field("cwd"),
             self.path.display(),
             field("transcript"),
