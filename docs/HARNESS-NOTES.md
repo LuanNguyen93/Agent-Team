@@ -250,6 +250,10 @@ directly for a subagent-context check would silently measure the wrong context.
 When the subagent's file is missing the answer is "unknown", never the parent's
 size.
 
+Confirmed again on 2026-12-23 with `claude -p` (2.1.357): an edit made by a
+subagent was recorded under the parent's `session_id`, and the
+`additionalContext` of its `PreToolUse` hook reached the subagent itself.
+
 ## 16. `PostToolUse` takes the same non-blocking JSON envelope as `PreToolUse`
 
 The context budget guard runs on both `UserPromptSubmit` and `PostToolUse`. On `UserPromptSubmit`, plain stdout is the documented delivery

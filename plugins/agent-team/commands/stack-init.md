@@ -33,6 +33,7 @@ Set up the agent team for this project.
     "excludes": ["web/**"]
   },
   "surfaces": { "ui": false },
+  "integrationBranch": "uat",
   "gates": ["dotnet build --nologo", "dotnet test --nologo --no-build"]
 }
 ```
@@ -41,6 +42,10 @@ Set up the agent team for this project.
 `session-routing.sh` reads it to tell the session which UI-only agents and
 skills are out of play. Set it explicitly, because an absent key is read as
 "unknown", not "no UI".
+
+`integrationBranch` is the branch work starts from and pull requests target.
+Set it only when that is not `develop` or the remote default branch; `worktree.sh`
+and `pr-create` both read it.
 
 Order gates cheapest-and-most-localised first, so failures read clearly. In a
 monorepo, put the directory in the command (`cd backend && dotnet test`) -

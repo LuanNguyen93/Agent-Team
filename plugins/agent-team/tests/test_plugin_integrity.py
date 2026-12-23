@@ -232,6 +232,36 @@ class PluginIntegrity(unittest.TestCase):
             self.assertIn("awesome-design-md", fm, agent_fn)
             self.assertIn("DESIGN.md", a_text, agent_fn)
 
+    def test_parallel_work_is_reachable_and_fits_the_listing(self):
+        fm, text = frontmatter(os.path.join(ROOT, "skills", "parallel-work", "SKILL.md"))
+        listed = "".join(re.findall(r"^(?:description|when_to_use):\s*(.*)$", fm, re.M))
+        self.assertLessEqual(len(listed), 1536)
+        self.assertLessEqual(len(text.splitlines()), 90)
+        for agent_fn in ("implementer.md", "backend-implementer.md", "frontend-implementer.md"):
+            fm, a_text = frontmatter(os.path.join(ROOT, "agents", agent_fn))
+            self.assertIn("  - parallel-work\n", fm + "\n", agent_fn)
+            self.assertIn("`parallel-work`", a_text, agent_fn)
+        for rel in (("skills", "workflow-router", "SKILL.md"), ("commands", "ship.md")):
+            _, ref_text = frontmatter(os.path.join(ROOT, *rel))
+            self.assertIn("`parallel-work`", ref_text, "/".join(rel))
+
+    def test_scripts_called_without_bash_are_executable(self):
+        # The mode comes from git: a checkout on Windows or /mnt/d hides it.
+        index = subprocess.run(["git", "ls-files", "-s", "scripts"], cwd=ROOT,
+                               capture_output=True, text=True).stdout
+        if not index:
+            self.skipTest("not a git checkout")
+        plain = {line.split("\t")[1] for line in index.splitlines() if line.startswith("100644")}
+        wrong = set()
+        for folder in ("skills", "commands", "agents"):
+            for base, _, names in os.walk(os.path.join(ROOT, folder)):
+                for name in (n for n in names if n.endswith(".md")):
+                    with open(os.path.join(base, name), encoding="utf-8") as fh:
+                        for m in re.finditer(r'(\w+ )?"\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/[\w./-]+\.sh)"', fh.read()):
+                            if m.group(1) not in ("bash ", "sh ") and m.group(2) in plain:
+                                wrong.add((name, m.group(2)))
+        self.assertEqual(wrong, set())
+
 
 if __name__ == "__main__":
     unittest.main()

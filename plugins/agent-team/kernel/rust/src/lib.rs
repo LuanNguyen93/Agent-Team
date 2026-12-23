@@ -15,7 +15,7 @@ pub mod transcript;
 
 use guards::{
     attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    recall, subagent, tier,
+    prune, recall, stale, subagent, tier, touched,
 };
 use payload::Payload;
 use state::State;
@@ -62,16 +62,16 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
             if handoffs {
                 notes.extend(handoff_notes::on_prompt(p, state));
             }
-            if notes.is_empty() {
-                return Answer::Silent;
-            }
-            // Plain stdout is the documented delivery for this event only.
-            Answer::Say(notes.join("\n\n") + "\n")
+            plain(&notes)
         }
-        "SessionStart" if handoffs => match handoff_notes::on_start(p, state) {
-            Some(note) => Answer::Say(note + "\n"),
-            None => Answer::Silent,
-        },
+        "SessionStart" => {
+            let mut notes = Vec::new();
+            if handoffs {
+                notes.extend(handoff_notes::on_start(p, state));
+            }
+            notes.extend(stale::on_start());
+            plain(&notes)
+        }
         // Never says or blocks anything: it only leaves a record.
         "Stop" if handoffs => {
             handoff::on_stop(p);
@@ -83,6 +83,7 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
 
 fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: bool) -> Answer {
     let mut blocks: Vec<String> = attribution::check(p).into_iter().collect();
+    blocks.extend(prune::check(p));
     let mut nudge = None;
     if context_guards {
         blocks.extend(heavy_load::check(p, state));
@@ -102,7 +103,16 @@ fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: boo
     if brain {
         notes.extend(recall::on_subagent_start(p, state));
     }
+    notes.extend(touched::check(p, state));
     envelope("PreToolUse", &notes)
+}
+
+/// Plain stdout, the documented delivery for UserPromptSubmit and SessionStart.
+fn plain(notes: &[String]) -> Answer {
+    if notes.is_empty() {
+        return Answer::Silent;
+    }
+    Answer::Say(notes.join("\n\n") + "\n")
 }
 
 /// The non-blocking channel: plain stdout is not delivered on these events
@@ -139,6 +149,14 @@ pub fn recall_command(args: &[String]) -> String {
         return "No recorded lesson matches.\n".into();
     }
     lines.join("\n") + "\n"
+}
+
+/// A script of this plugin, as a command line in a message should name it.
+pub(crate) fn plugin_script(name: &str) -> String {
+    let root = std::env::var("CLAUDE_PLUGIN_ROOT")
+        .unwrap_or_else(|_| "${CLAUDE_PLUGIN_ROOT}".into())
+        .replace('\\', "/");
+    format!("{root}/scripts/{name}")
 }
 
 pub(crate) fn project_root() -> Option<PathBuf> {

@@ -49,10 +49,26 @@ pr_default_branch() {
   printf '%s' "${head#origin/}"
 }
 
-# pr_resolve_base <repo> - develop if origin has it, else the remote default,
-# else main. A hardcoded default is the most common way a PR gets the wrong base.
+# pr_integration_branch <repo> - "integrationBranch" from .agent-team.json, or
+# empty. A linked worktree without the file (it is often untracked) reads the
+# main checkout's.
+pr_integration_branch() {
+  local f="$1/.agent-team.json" common
+  if [ ! -f "$f" ]; then
+    common="$(git -C "$1" rev-parse --git-common-dir 2>/dev/null)" || return 0
+    f="$(cd "$1" && cd "$common/.." 2>/dev/null && pwd)/.agent-team.json"
+  fi
+  [ -f "$f" ] || return 0
+  tr -d '\r\n' < "$f" | sed -n 's/.*"integrationBranch"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
+}
+
+# pr_resolve_base <repo> - the declared integration branch, else develop if
+# origin has it, else the remote default, else main. A hardcoded default is the
+# most common way a PR gets the wrong base.
 pr_resolve_base() {
   local d
+  d="$(pr_integration_branch "$1")"
+  if [ -n "$d" ]; then printf '%s' "$d"; return; fi
   if git -C "$1" show-ref --verify --quiet refs/remotes/origin/develop; then printf 'develop'; return; fi
   d="$(pr_default_branch "$1")"
   printf '%s' "${d:-main}"

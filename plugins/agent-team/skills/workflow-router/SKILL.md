@@ -196,6 +196,8 @@ added there takes effect for routing without this file being touched.
 - **No code before a plan** — except QUICK, where the plan is a sentence.
 - **Review runs on fresh context.** The agent that wrote the code cannot review
   it; it will defend its own choices.
+- **Other sessions or worktrees active in the repository?** Load
+  `parallel-work` before implementation.
 - **A gate failure stops the line.** Do not patch around a failing test to keep
   moving. Route to `debugger` instead.
 

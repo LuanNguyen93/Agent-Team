@@ -41,6 +41,9 @@ t="repo .github template wins"; bash "$GATHER" --repo "$REPO" 2>/dev/null | fiel
 rm -rf "$REPO/.github"
 git -C "$REPO" checkout -q -b develop main; git -C "$REPO" push -q -u origin develop; git -C "$REPO" checkout -q feat/42-thing
 t="develop wins over origin/HEAD when present"; [ "$(bash "$GATHER" --repo "$REPO" 2>/dev/null | field baseBranch)" = "develop" ] && ok "$t" || nope "$t" ""
+git -C "$REPO" push -q origin main:uat; printf '{\n  "integrationBranch": "uat"\n}\n' > "$REPO/.agent-team.json"
+t="integrationBranch in .agent-team.json wins over develop"; [ "$(bash "$GATHER" --repo "$REPO" 2>/dev/null | field baseBranch)" = "uat" ] && ok "$t" || nope "$t" "$(bash "$GATHER" --repo "$REPO" 2>&1 | field baseBranch)"
+rm "$REPO/.agent-team.json"
 t="--base-branch overrides"; [ "$(bash "$GATHER" --repo "$REPO" --base-branch main 2>/dev/null | field baseBranch)" = "main" ] && ok "$t" || nope "$t" ""
 t="diff capped + diffTruncated flag"; OUT2="$(bash "$GATHER" --repo "$REPO" --max-diff-bytes 10 2>/dev/null)"; [ "$(printf '%s' "$OUT2" | field diffTruncated)" = "true" ] && ok "$t" || nope "$t" "$OUT2"
 t="provider detected from origin (github)"; git -C "$REPO" remote set-url origin git@github.com:o/r.git; [ "$(bash "$GATHER" --repo "$REPO" --base-branch main 2>/dev/null | field provider)" = "github" ] && ok "$t" || nope "$t" ""
