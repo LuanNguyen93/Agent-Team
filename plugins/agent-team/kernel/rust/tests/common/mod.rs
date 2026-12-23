@@ -82,9 +82,17 @@ impl Env {
         self.run_raw(event, &payload.to_string(), env, &self.proj)
     }
 
+    pub fn run_args(&self, args: &[&str]) -> Out {
+        self.exec(args, "", &[], &self.proj)
+    }
+
     pub fn run_raw(&self, event: &str, stdin: &str, env: &[(&str, &str)], proj: &Path) -> Out {
+        self.exec(&[event], stdin, env, proj)
+    }
+
+    fn exec(&self, args: &[&str], stdin: &str, env: &[(&str, &str)], proj: &Path) -> Out {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_agent-team-hook"));
-        cmd.arg(event)
+        cmd.args(args)
             .env("CLAUDE_PROJECT_DIR", proj)
             .env("HOME", self.root.join("home"))
             .env("USERPROFILE", self.root.join("home"))
@@ -100,6 +108,9 @@ impl Env {
             "AGENT_TEAM_SUBAGENT_LIMIT",
             "AGENT_TEAM_SUBAGENT_GROWTH",
             "AGENT_TEAM_MAX_FILE_LINES",
+            "AGENT_TEAM_SKIP_BRAIN",
+            "OBSIDIAN_VAULT_PATH",
+            "CLAUDE_PLUGIN_ROOT",
         ] {
             cmd.env_remove(name);
         }

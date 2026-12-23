@@ -1,4 +1,5 @@
 //! `agent-team-hook <EventName>`: payload on stdin, answer on stdout/stderr.
+//! `agent-team-hook recall [--json] <words>` searches the second brain.
 //! Exit 2 blocks the tool call; everything else exits 0 (docs/HARNESS-NOTES.md
 //! sections 1 and 14).
 
@@ -13,6 +14,11 @@ fn main() -> ExitCode {
         println!("target: {}", env!("BUILD_TARGET"));
         println!("srcHash: {}", env!("SRC_HASH"));
         println!("build date: {}", env!("BUILD_DATE"));
+        return ExitCode::SUCCESS;
+    }
+    if event == "recall" {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        print!("{}", agent_team_hook::recall_command(&args));
         return ExitCode::SUCCESS;
     }
 

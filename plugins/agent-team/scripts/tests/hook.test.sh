@@ -41,6 +41,11 @@ check "stderr passes through" reason "$(cat "$TMP/err")"
 OUT="$(printf '{}' | bash "$BARE/hook.sh" PreToolUse 2>&1)"; RC=$?
 check "a missing kernel fails open and silent" "0:" "$RC:$OUT"
 
+bash "$BARE/hook.sh" recall x >/dev/null 2>"$TMP/err"; RC=$?
+check "recall says so when it cannot search" "1:recall unavailable" "$RC:$(cut -c1-18 "$TMP/err")"
+printf '#!/usr/bin/env bash\nprintf "%%s|" "$@"\n' > "$TMP/args"; chmod +x "$TMP/args"
+check "recall passes every word on" "recall|a b|c|" "$(AGENT_TEAM_HOOK_BIN="$TMP/args" bash "$HOOK" recall "a b" c)"
+
 OUT="$(bash "$BARE/hook.sh" --check)"; RC=$?
 check "--check fails when the kernel is missing" 1 "$RC"
 case "$OUT" in *missing*) ok "--check says why" ;; *) nope "--check says why" "$OUT" ;; esac
@@ -65,10 +70,10 @@ OUT="$(printf '{"conversationId":"c"}' | bash "$BARE/session-routing.sh")"
 case "$OUT" in *"guards are OFF"*) nope "Antigravity, which has no kernel, is not warned" "$OUT" ;; *) ok "Antigravity, which has no kernel, is not warned" ;; esac
 
 # The point of the kernel: one process per event, no node anywhere.
-for event in UserPromptSubmit PreToolUse PostToolUse; do
+for event in UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure; do
   check "$event is registered exactly once" 1 "$(grep -c "hook.sh $event\"" "$ROOT/hooks/hooks.json")"
 done
-check "hooks.json runs only the kernel, session start and the gates" 5 \
+check "hooks.json runs only the kernel, session start and the gates" 6 \
   "$(grep -c '"command": "bash ' "$ROOT/hooks/hooks.json")"
 if grep -v '^ *#' "$HOOK" | grep -Eq '\bnode\b|\$\((cat|uname|dirname|sed)'; then
   nope "hook.sh forks nothing on the hot path" "found a subprocess"

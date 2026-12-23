@@ -7,14 +7,18 @@
 //! Guards fail open: a payload, transcript or state directory that cannot be
 //! read never blocks a turn.
 
+pub mod brain;
 pub mod guards;
 pub mod payload;
 pub mod state;
 pub mod transcript;
 
-use guards::{attribution, budget, delegation, file_length, heavy_load, subagent, tier};
+use guards::{
+    attribution, budget, capture, delegation, file_length, heavy_load, recall, subagent, tier,
+};
 use payload::Payload;
 use state::State;
+use std::path::PathBuf;
 
 pub enum Answer {
     Silent,
@@ -26,26 +30,44 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
     let state = State::locate();
     let state = state.as_ref();
     let context_guards = !env_flag("AGENT_TEAM_SKIP_CONTEXT_GUARD");
+    let brain = !env_flag("AGENT_TEAM_SKIP_BRAIN");
     match event {
-        "PreToolUse" => pre_tool(p, state, context_guards),
+        "PreToolUse" => pre_tool(p, state, context_guards, brain),
         "PostToolUse" => {
             let mut notes = Vec::new();
             if context_guards {
                 notes.extend(budget::check(p, state));
             }
             notes.extend(file_length::check(p, state));
+            if brain {
+                notes.extend(capture::passed(p, state));
+            }
             envelope(event, &notes)
         }
-        "UserPromptSubmit" if context_guards => match budget::check(p, state) {
+        "PostToolUseFailure" if brain => {
+            capture::failed(p, state);
+            let notes: Vec<_> = recall::on_failure(p, state).into_iter().collect();
+            envelope(event, &notes)
+        }
+        "UserPromptSubmit" => {
+            let mut notes = Vec::new();
+            if context_guards {
+                notes.extend(budget::check(p, state));
+            }
+            if brain {
+                notes.extend(recall::on_prompt(p, state));
+            }
+            if notes.is_empty() {
+                return Answer::Silent;
+            }
             // Plain stdout is the documented delivery for this event only.
-            Some(note) => Answer::Say(note + "\n"),
-            None => Answer::Silent,
-        },
+            Answer::Say(notes.join("\n\n") + "\n")
+        }
         _ => Answer::Silent,
     }
 }
 
-fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool) -> Answer {
+fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: bool) -> Answer {
     let mut blocks: Vec<String> = attribution::check(p).into_iter().collect();
     let mut nudge = None;
     if context_guards {
@@ -63,6 +85,9 @@ fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool) -> Answer 
         notes.extend(nudge.and_then(|n| n.fire()));
         notes.extend(subagent::check(p, state));
     }
+    if brain {
+        notes.extend(recall::on_subagent_start(p, state));
+    }
     envelope("PreToolUse", &notes)
 }
 
@@ -77,6 +102,30 @@ fn envelope(event: &str, notes: &[String]) -> Answer {
             "hookEventName": event, "additionalContext": notes.join("\n\n")}})
         .to_string(),
     )
+}
+
+/// `recall [--json] <words>`: the same lookup for a person, or an agent whose
+/// harness has no hooks. Asked for explicitly, so one matching word is enough
+/// and nothing is remembered as said.
+pub fn recall_command(args: &[String]) -> String {
+    let json = args.iter().any(|a| a == "--json");
+    let words: Vec<_> = args.iter().filter(|a| *a != "--json").cloned().collect();
+    let notes = brain::search(&brain::Query::new(&words.join(" ")), 1);
+    let notes = notes.iter().take(10);
+    if json {
+        return serde_json::Value::from_iter(notes.map(|n| n.json())).to_string() + "\n";
+    }
+    let lines: Vec<_> = notes.map(|n| n.line()).collect();
+    if lines.is_empty() {
+        return "No recorded lesson matches.\n".into();
+    }
+    lines.join("\n") + "\n"
+}
+
+pub(crate) fn project_root() -> Option<PathBuf> {
+    std::env::var_os("CLAUDE_PROJECT_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_dir().ok())
 }
 
 pub(crate) fn env_flag(name: &str) -> bool {

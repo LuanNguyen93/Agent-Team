@@ -82,3 +82,50 @@ tags:
 
 - [[00-MOC]]
 ```
+
+## 3. Lesson (`type: lesson`)
+
+Written by `obsidian_distill.py --type lesson`; `signals` and `paths` are what
+recall matches besides the title, tags and domain.
+
+```markdown
+---
+id: lesson-<slug>
+title: "<Mechanism, With Real Identifiers>"
+type: lesson
+domain: <domain>
+confidence: observed
+verified_by: "<exact command>"
+created: YYYY-MM-DD
+updated: YYYY-MM-DD
+outcome: success | failure | mixed
+signals:
+  - "<stable part of the error text>"
+paths:
+  - "<file or directory>"
+tags:
+  - agent-team
+  - lesson
+  - <domain>
+---
+
+# <Mechanism, With Real Identifiers>
+
+> [!abstract] Essence
+> <The rule to follow next time, in one sentence.>
+
+## Mechanism & Invariant
+
+<Why it behaves this way.>
+
+## What Was Tried
+
+- <Approach>: <how it went, and why>
+
+## Reuse When
+
+<The condition under which this applies again.>
+```
+
+A promoted copy in the shared vault also carries `status: approved`,
+`approved_by`, `approved_on` and `origin`.

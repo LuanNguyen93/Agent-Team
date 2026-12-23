@@ -60,6 +60,28 @@ fn usage(line: &[u8]) -> Option<u64> {
     (sum > 0).then_some(sum)
 }
 
+/// The first user message: in a subagent's own transcript, its task. It comes
+/// after a few harness records.
+pub fn first_user_text(path: &Path) -> Option<String> {
+    BufReader::new(File::open(path).ok()?)
+        .split(b'\n')
+        .map_while(Result::ok)
+        .take(50)
+        .filter_map(|line| serde_json::from_slice::<Value>(&line).ok())
+        .find(|r| r["message"]["role"] == "user")
+        .and_then(|r| match &r["message"]["content"] {
+            Value::String(s) => Some(s.clone()),
+            Value::Array(blocks) => Some(
+                blocks
+                    .iter()
+                    .filter_map(|b| b["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            _ => None,
+        })
+}
+
 /// Feeds every complete record from byte `offset` on to `each`, and returns
 /// the offset to resume from. A trailing line without its newline is still
 /// being written and is left for the next call.

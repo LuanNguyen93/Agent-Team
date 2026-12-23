@@ -13,9 +13,7 @@ pub struct State {
 
 impl State {
     pub fn locate() -> Option<Self> {
-        let root = std::env::var_os("CLAUDE_PROJECT_DIR")
-            .map(PathBuf::from)
-            .or_else(|| std::env::current_dir().ok())?;
+        let root = crate::project_root()?;
         [
             git_dir(&root).map(|g| g.join("agent-team")),
             user_dir(&root),
@@ -84,13 +82,18 @@ impl State {
     }
 }
 
-fn user_dir(root: &Path) -> Option<PathBuf> {
-    let config = std::env::var_os("CLAUDE_CONFIG_DIR")
+/// The user's own Claude directory.
+pub(crate) fn claude_dir() -> Option<PathBuf> {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .or_else(|| {
             let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
             Some(PathBuf::from(home).join(".claude"))
-        })?;
+        })
+}
+
+fn user_dir(root: &Path) -> Option<PathBuf> {
+    let config = claude_dir()?;
     let project = fnv1a(&root.to_string_lossy());
     Some(
         config

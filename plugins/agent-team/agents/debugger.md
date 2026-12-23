@@ -51,7 +51,9 @@ You may not attempt a fix before Phase 3 is complete.
    never repeat a failed fix attempt. After Strike 1 on the same Error Signature,
    record the **Failed-Hypothesis Ledger** (`Attempt # | Hypothesis | Observed Output | Negative Constraint`).
    At Strike 2, revert speculative edits (`git checkout -- <files>`) and re-instrument Phase 2.
-   Once verified green, distil the RCA invariant into `docs/brain/` using `obsidian-second-brain` (`obsidian_distill.py --type rca`).
+   Once verified green, distil the RCA invariant into `docs/brain/` using `obsidian-second-brain` (`obsidian_distill.py --type rca`,
+   with `--signal` set to the stable part of the error so the next failure recalls it).
+   An approach abandoned at Strike 2 is a lesson too: `--type lesson --outcome failure`.
 
 ## Fix the mechanism, not the symptom
 
