@@ -58,7 +58,7 @@ fn line(text: &str, max: usize) -> String {
     clip(&words.join(" "), max)
 }
 
-fn age(updated: u64) -> String {
+pub(super) fn age(updated: u64) -> String {
     match now().saturating_sub(updated) {
         s if s < 3600 => format!("{} min ago", s / 60),
         s if s < 86_400 => format!("{} h ago", s / 3600),
@@ -121,12 +121,8 @@ fn note(records: &[Record]) -> String {
     }
     let more = records.len().saturating_sub(MAX_LISTED);
     if more > 0 {
-        let root = std::env::var("CLAUDE_PLUGIN_ROOT")
-            .unwrap_or_else(|_| "${CLAUDE_PLUGIN_ROOT}".into())
-            .replace('\\', "/");
-        text.push_str(&format!(
-            "\n- and {more} more: bash \"{root}/scripts/hook.sh\" handoff"
-        ));
+        let script = crate::plugin_script("hook.sh");
+        text.push_str(&format!("\n- and {more} more: bash \"{script}\" handoff"));
     }
     text
 }

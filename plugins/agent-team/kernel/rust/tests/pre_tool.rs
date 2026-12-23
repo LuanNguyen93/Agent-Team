@@ -10,10 +10,6 @@ fn edit(t: &Path) -> Value {
     call(t, "Edit", json!({"file_path": "x.txt"}))
 }
 
-fn bash(cmd: &str) -> Value {
-    json!({"tool_name": "Bash", "tool_input": {"command": cmd}})
-}
-
 fn announced(tier: &str, tools: &[(&str, usize)]) -> Vec<Value> {
     let mut v = vec![text(&format!(
         "Routing this as `{tier}` - more than one file."
