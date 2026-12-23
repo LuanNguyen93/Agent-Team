@@ -1,7 +1,8 @@
-//! Antigravity's Stop: the same record as Claude's, read from its transcript.
-//! The answer it prints stays empty.
+//! Antigravity's turns: the same record as Claude's, read from its transcript.
+//! Nothing here is part of the answer.
 
 use super::handoff::Log;
+use super::open_turn;
 use crate::payload::Payload;
 use crate::transcript::records_from;
 use serde_json::Value;
@@ -10,20 +11,33 @@ use std::path::Path;
 /// The `harness` field of the records written here.
 pub(super) const HARNESS: &str = "antigravity";
 
+/// The first model call of a root conversation's turn.
+pub fn on_turn(p: &Payload, raw: &Value) {
+    if p.agent_id().is_none() && crate::Switches::read().handoffs {
+        // The metadata wrapping is not there on every version.
+        let typed = request(p.prompt()).unwrap_or(p.prompt());
+        open_turn::begin(p, typed, transcript_of(raw), Some(HARNESS));
+    }
+}
+
+fn transcript_of(raw: &Value) -> Option<&Path> {
+    let path = raw["transcriptPath"].as_str().filter(|t| !t.is_empty());
+    path.map(Path::new)
+}
+
 /// `p` is the call under Claude's names, `raw` the payload as it arrived. Only
 /// a root conversation with nothing left running has finished a turn.
 pub fn on_stop(p: &Payload, raw: &Value) {
     if p.agent_id().is_none() && raw["fullyIdle"] == true && crate::Switches::read().handoffs {
-        record(p, raw["transcriptPath"].as_str());
+        record(p, transcript_of(raw));
     }
 }
 
-fn record(p: &Payload, transcript: Option<&str>) -> Option<()> {
+fn record(p: &Payload, transcript: Option<&Path>) -> Option<()> {
     let log = Log::open(p)?;
     let mut said = log.said();
     let mut reply = String::new();
     let mut asked = false;
-    let transcript = transcript.filter(|t| !t.is_empty()).map(Path::new);
     if let Some(transcript) = transcript {
         said.rewind_if_replaced(transcript);
         // Tool results are the bulk of the file and are neither.

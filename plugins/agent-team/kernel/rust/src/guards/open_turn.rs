@@ -5,6 +5,7 @@
 use super::handoff::{clip, now, read_turn, request_of, Log, Said, Turn};
 use crate::payload::Payload;
 use serde_json::{json, Value};
+use std::path::Path;
 
 const REQUEST_CHARS: usize = 4000;
 const SAID_CHARS: usize = 300;
@@ -19,18 +20,24 @@ fn headless() -> bool {
 /// to read, so the request is not counted twice.
 pub fn on_prompt(p: &Payload) {
     if p.agent_id().is_none() && !headless() {
-        begin(p);
+        begin(p, p.prompt(), p.transcript(), None);
     }
 }
 
-fn begin(p: &Payload) -> Option<()> {
+/// Either harness's turn start: `typed` is its prompt, without any wrapping.
+pub(super) fn begin(
+    p: &Payload,
+    typed: &str,
+    transcript: Option<&Path>,
+    harness: Option<&str>,
+) -> Option<()> {
     let log = Log::open(p)?;
     let said = log.said();
     // An injected prompt asks nothing new.
-    let request = request_of(p.prompt()).or_else(|| known(&log.old, &said))?;
+    let request = request_of(typed).or_else(|| known(&log.old, &said))?;
     let open = json!({"request": clip(&request, REQUEST_CHARS), "at": now()});
     let reply = log.old["reply"].as_str().unwrap_or("").to_string();
-    log.save(p, said, &reply, p.transcript(), None, Some(open))
+    log.save(p, said, &reply, transcript, harness, Some(open))
 }
 
 /// The request already on record: the open turn's, else the last one.
