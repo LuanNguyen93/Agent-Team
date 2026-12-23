@@ -118,6 +118,11 @@ fn envelope(event: &str, notes: &[String]) -> Answer {
     )
 }
 
+/// `handoff [--json]`: what recent sessions on this project did.
+pub fn handoff_command(args: &[String]) -> String {
+    handoff_notes::command(args)
+}
+
 /// `recall [--json] <words>`: the same lookup for a person, or an agent whose
 /// harness has no hooks. Asked for explicitly, so one matching word is enough
 /// and nothing is remembered as said.

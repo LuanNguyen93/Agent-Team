@@ -502,3 +502,42 @@ fn news_joins_the_other_notes_on_a_prompt() {
         "{note}"
     );
 }
+
+#[test]
+fn the_command_prints_the_weeks_records_in_full() {
+    let env = Env::new();
+    for n in 1..=11 {
+        seed(&env, &format!("s{n:02}"), n * 60, &format!("request {n}"));
+    }
+    seed(&env, "stale", 8 * 86_400, "too old");
+    let mut r = record(&env, "s01");
+    r["reply"] = json!(format!("line one\n{}\nthe end", "word ".repeat(200)));
+    fs::write(record_path(&env, "s01"), r.to_string()).unwrap();
+
+    let text = env.run_args(&["handoff"]).stdout;
+
+    assert!(text.contains(r["reply"].as_str().unwrap()), "{text}");
+    for part in ["earlier", "request 10", "branch feat/x", "Windows"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    let path = record_path(&env, "s10").display().to_string();
+    assert!(text.contains(&path), "{text}");
+    assert!(
+        !text.contains("request 11") && !text.contains("too old"),
+        "{text}"
+    );
+
+    let json: Value = serde_json::from_str(&env.run_args(&["handoff", "--json"]).stdout).unwrap();
+    assert_eq!(json.as_array().unwrap().len(), 10);
+    assert_eq!(json[0]["session"], "s01");
+    assert_eq!(json[0]["reply"], r["reply"]);
+    assert_eq!(json[0]["record"], json!(record_path(&env, "s01")));
+}
+
+#[test]
+fn the_command_says_when_there_is_nothing() {
+    let env = Env::new();
+    let out = env.run_args(&["handoff"]);
+    assert_eq!(out.stdout, "No session recorded in the last 7 days.\n");
+    assert_eq!(env.run_args(&["handoff", "--json"]).stdout, "[]\n");
+}

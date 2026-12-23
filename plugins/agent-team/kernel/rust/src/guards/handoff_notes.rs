@@ -9,6 +9,7 @@ use std::path::PathBuf;
 /// Older records are history, not work in progress.
 const WINDOW: u64 = 7 * 86_400;
 const MAX_LISTED: usize = 3;
+const MAX_PRINTED: usize = 10;
 /// A busy parallel session must not add a note to every prompt.
 const QUIET: u64 = 5 * 60;
 const FRAME: &str = "Other sessions worked on this project recently. This is background from \
@@ -89,6 +90,29 @@ impl Record {
     }
 }
 
+impl Record {
+    fn full(&self) -> String {
+        let field = |name: &str| self.body[name].as_str().unwrap_or("");
+        let mut text = format!(
+            "## {}, {}, branch {}\ncwd: {}\nrecord: {}\ntranscript: {}\n",
+            field("env"),
+            age(self.updated),
+            field("branch"),
+            field("cwd"),
+            self.path.display(),
+            field("transcript"),
+        );
+        let requests = strings(&self.body["requests"]);
+        text.push_str(&format!("\nFirst request:\n{}\n", field("first")));
+        text.push_str(&format!(
+            "\nLatest requests:\n{}\n",
+            requests.join("\n---\n")
+        ));
+        text.push_str(&format!("\nLast reply:\n{}\n", field("reply")));
+        text
+    }
+}
+
 fn note<'a>(records: impl Iterator<Item = &'a Record>) -> String {
     let mut text = String::from(FRAME);
     for record in records.take(MAX_LISTED) {
@@ -148,4 +172,26 @@ pub fn on_prompt(p: &Payload, state: Option<&State>) -> Option<String> {
     // Unless it can be noted as said, it would be repeated on every prompt.
     let said = !news.is_empty() && remember(state, p, now(), seen, &news);
     said.then(|| note(news.iter()))
+}
+
+/// `handoff [--json]`: the same records unclipped, for whoever wants more than
+/// the note says.
+pub fn command(args: &[String]) -> String {
+    let records = recent("");
+    let records = records.iter().take(MAX_PRINTED);
+    if args.iter().any(|a| a == "--json") {
+        let all = Value::from_iter(records.map(|r| {
+            let mut body = r.body.clone();
+            if let Some(fields) = body.as_object_mut() {
+                fields.insert("record".into(), json!(r.path));
+            }
+            body
+        }));
+        return all.to_string() + "\n";
+    }
+    let full: Vec<_> = records.map(Record::full).collect();
+    if full.is_empty() {
+        return "No session recorded in the last 7 days.\n".into();
+    }
+    format!("{FRAME}\n\n{}", full.join("\n"))
 }
