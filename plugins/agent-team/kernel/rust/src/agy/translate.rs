@@ -1,0 +1,68 @@
+//! An Antigravity payload under Claude's names.
+
+use crate::payload::Payload;
+use serde_json::{json, Value};
+use std::path::Path;
+
+const EDIT_TOOLS: [&str; 5] = [
+    "edit_file",
+    "write_file",
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+];
+
+pub struct Call {
+    pub payload: Payload,
+    /// Who the notes are for: the root conversation or one of its subagents.
+    pub conversation: String,
+    /// The tool reported an error.
+    pub failed: bool,
+}
+
+impl Call {
+    /// None when nothing says which project this is: the process runs in the
+    /// plugin folder.
+    pub fn read(raw: &Value) -> Option<Self> {
+        let text = |name: &str| raw[name].as_str().filter(|s| !s.is_empty());
+        let cwd = text("cwd").or_else(|| raw["workspacePaths"][0].as_str())?;
+        let conversation = text("conversationId").unwrap_or("");
+        let root = text("rootConversationId").unwrap_or(conversation);
+        let mut fields = json!({"session_id": root, "cwd": cwd,
+            "prompt": text("lastUserInput").unwrap_or("")});
+        if conversation != root {
+            fields["agent_id"] = json!(conversation);
+        }
+        set_project(raw, cwd);
+        let tool = &raw["toolCall"];
+        let args = &tool["args"];
+        match tool["name"].as_str() {
+            Some("run_command") => {
+                fields["tool_name"] = json!("Bash");
+                fields["tool_input"] = json!({"command": args["CommandLine"]});
+            }
+            Some(name) if EDIT_TOOLS.contains(&name) => {
+                let file = args["Path"].as_str().or(args["TargetFile"].as_str())?;
+                fields["tool_name"] = json!("Edit");
+                fields["tool_input"] = json!({"file_path": Path::new(cwd).join(file)});
+            }
+            _ => {}
+        }
+        Some(Call {
+            payload: Payload::parse(fields.to_string().as_bytes())?,
+            conversation: conversation.to_string(),
+            failed: text("error").is_some(),
+        })
+    }
+}
+
+/// Names the project for every guard: the workspace holding `cwd`. Only while
+/// the process has a single thread.
+fn set_project(raw: &Value, cwd: &str) {
+    let workspaces = raw["workspacePaths"].as_array().into_iter().flatten();
+    let project = workspaces
+        .filter_map(Value::as_str)
+        .find(|w| !w.is_empty() && Path::new(cwd).starts_with(w))
+        .unwrap_or(cwd);
+    std::env::set_var("CLAUDE_PROJECT_DIR", project);
+}

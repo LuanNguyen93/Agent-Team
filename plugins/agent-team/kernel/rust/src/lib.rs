@@ -28,58 +28,92 @@ pub enum Answer {
     Block(String),
 }
 
+/// The `AGENT_TEAM_SKIP_*` switches that turn a whole feature off.
+#[derive(Clone, Copy)]
+pub(crate) struct Switches {
+    pub context_guards: bool,
+    pub brain: bool,
+    pub handoffs: bool,
+}
+
+impl Switches {
+    pub(crate) fn read() -> Self {
+        Switches {
+            context_guards: !env_flag("AGENT_TEAM_SKIP_CONTEXT_GUARD"),
+            brain: !env_flag("AGENT_TEAM_SKIP_BRAIN"),
+            handoffs: !env_flag("AGENT_TEAM_SKIP_HANDOFF"),
+        }
+    }
+}
+
 pub fn handle(event: &str, p: &Payload) -> Answer {
     let state = State::locate();
     let state = state.as_ref();
-    let context_guards = !env_flag("AGENT_TEAM_SKIP_CONTEXT_GUARD");
-    let brain = !env_flag("AGENT_TEAM_SKIP_BRAIN");
-    let handoffs = !env_flag("AGENT_TEAM_SKIP_HANDOFF");
+    let on = Switches::read();
     match event {
-        "PreToolUse" => pre_tool(p, state, context_guards, brain),
+        "PreToolUse" => pre_tool(p, state, on.context_guards, on.brain),
         "PostToolUse" => {
             let mut notes = Vec::new();
-            if context_guards {
+            if on.context_guards {
                 notes.extend(budget::check(p, state));
             }
-            notes.extend(file_length::check(p, state));
-            if brain {
-                notes.extend(capture::passed(p, state));
-            }
+            notes.extend(tool_passed(p, state, on));
             envelope(event, &notes)
         }
-        "PostToolUseFailure" if brain => {
-            capture::failed(p, state);
-            let notes: Vec<_> = recall::on_failure(p, state).into_iter().collect();
-            envelope(event, &notes)
-        }
+        "PostToolUseFailure" if on.brain => envelope(event, &command_failed(p, state)),
         "UserPromptSubmit" => {
             let mut notes = Vec::new();
-            if context_guards {
+            if on.context_guards {
                 notes.extend(budget::check(p, state));
             }
-            if brain {
-                notes.extend(recall::on_prompt(p, state));
-            }
-            if handoffs {
-                notes.extend(handoff_notes::on_prompt(p, state));
-            }
+            notes.extend(prompted(p, state, on));
             plain(&notes)
         }
-        "SessionStart" => {
-            let mut notes = Vec::new();
-            if handoffs {
-                notes.extend(handoff_notes::on_start(p, state));
-            }
-            notes.extend(stale::on_start());
-            plain(&notes)
-        }
+        "SessionStart" => plain(&session_started(p, state, on)),
         // Never says or blocks anything: it only leaves a record.
-        "Stop" if handoffs => {
+        "Stop" if on.handoffs => {
             handoff::on_stop(p);
             Answer::Silent
         }
         _ => Answer::Silent,
     }
+}
+
+// What each event says in either harness; the budget guard is Claude's alone.
+
+/// After a tool call that succeeded.
+pub(crate) fn tool_passed(p: &Payload, state: Option<&State>, on: Switches) -> Vec<String> {
+    let mut notes: Vec<String> = file_length::check(p, state).into_iter().collect();
+    if on.brain {
+        notes.extend(capture::passed(p, state));
+    }
+    notes
+}
+
+/// After a command that failed, when the brain is on.
+pub(crate) fn command_failed(p: &Payload, state: Option<&State>) -> Vec<String> {
+    capture::failed(p, state);
+    recall::on_failure(p, state).into_iter().collect()
+}
+
+pub(crate) fn prompted(p: &Payload, state: Option<&State>, on: Switches) -> Vec<String> {
+    let mut notes = Vec::new();
+    if on.brain {
+        notes.extend(recall::on_prompt(p, state));
+    }
+    if on.handoffs {
+        notes.extend(handoff_notes::on_prompt(p, state));
+    }
+    notes
+}
+
+pub(crate) fn session_started(p: &Payload, state: Option<&State>, on: Switches) -> Vec<String> {
+    let mut notes = Vec::new();
+    if on.handoffs {
+        notes.extend(handoff_notes::on_start(p, state));
+    }
+    notes.extend(stale::on_start());
+    notes
 }
 
 fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: bool) -> Answer {

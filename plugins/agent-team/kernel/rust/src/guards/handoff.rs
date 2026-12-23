@@ -187,7 +187,7 @@ pub(super) fn strings(list: &Value) -> Vec<String> {
 
 /// At most `max` characters, keeping the start and the end: a report leads
 /// with its outcome and closes with what is left to do.
-pub(super) fn clip(text: &str, max: usize) -> String {
+pub(crate) fn clip(text: &str, max: usize) -> String {
     let text = text.trim();
     let len = text.chars().count();
     if len <= max {

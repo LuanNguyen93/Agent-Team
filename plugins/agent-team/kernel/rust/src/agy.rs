@@ -2,10 +2,18 @@
 //! into the Claude one, so that the same guards judge it, and answers in its
 //! JSON. The answer is always one object, `{}` for nothing to say: unknown keys
 //! make Antigravity drop the whole of it, and "allow" would approve the call.
+//!
+//! Its tool events cannot add context, so their notes wait in `queue` for the
+//! conversation's next model call.
 
-use crate::guards::{attribution, prune};
-use crate::payload::Payload;
+mod queue;
+mod translate;
+
+use crate::guards::{attribution, prune, touched};
+use crate::state::State;
+use queue::Queue;
 use serde_json::{json, Value};
+use translate::Call;
 
 pub const NOTHING: &str = "{}";
 
@@ -14,32 +22,63 @@ pub fn run(event: &str, raw: &[u8]) -> String {
 }
 
 fn answer(event: &str, raw: &[u8]) -> Option<Value> {
-    let call: Value = serde_json::from_slice(raw).ok()?;
-    // The process runs in the plugin folder, so the payload must say where.
-    let cwd = call["cwd"]
-        .as_str()
-        .filter(|c| !c.is_empty())
-        .or_else(|| call["workspacePaths"][0].as_str())?;
-    let payload = translate(&call, cwd)?;
+    let call = Call::read(&serde_json::from_slice(raw).ok()?)?;
     match event {
-        "PreToolUse" => deny(&payload),
+        "PreToolUse" => pre_tool(&call),
+        "PostToolUse" => post_tool(&call),
+        "PreInvocation" => pre_invocation(&call),
         _ => None,
     }
 }
 
-/// The tool call under Claude's names. Only commands are judged so far.
-fn translate(call: &Value, cwd: &str) -> Option<Payload> {
-    let tool = &call["toolCall"];
-    if tool["name"] != "run_command" {
-        return None;
-    }
-    let root = json!({"tool_name": "Bash", "cwd": cwd,
-        "tool_input": {"command": tool["args"]["CommandLine"]}});
-    Payload::parse(root.to_string().as_bytes())
-}
-
-fn deny(p: &Payload) -> Option<Value> {
+fn pre_tool(call: &Call) -> Option<Value> {
+    let p = &call.payload;
     let mut blocks: Vec<String> = attribution::check(p).into_iter().collect();
     blocks.extend(prune::check(p));
-    (!blocks.is_empty()).then(|| json!({"decision": "deny", "reason": blocks.join("\n\n")}))
+    if !blocks.is_empty() {
+        return Some(json!({"decision": "deny", "reason": blocks.join("\n\n")}));
+    }
+    let state = State::locate();
+    later(
+        state.as_ref(),
+        call,
+        touched::check(p, state.as_ref()).into_iter(),
+    );
+    None
+}
+
+fn post_tool(call: &Call) -> Option<Value> {
+    let state = State::locate();
+    let state = state.as_ref();
+    let on = crate::Switches::read();
+    if !call.failed {
+        later(
+            state,
+            call,
+            crate::tool_passed(&call.payload, state, on).into_iter(),
+        );
+    }
+    None
+}
+
+/// Queues what the next model call of this conversation is to be told.
+fn later(state: Option<&State>, call: &Call, notes: impl Iterator<Item = String>) {
+    let mut notes = notes.peekable();
+    if notes.peek().is_none() {
+        return;
+    }
+    if let Some(queue) = state.and_then(|s| Queue::of(s, &call.conversation)) {
+        queue.push(notes);
+    }
+}
+
+fn pre_invocation(call: &Call) -> Option<Value> {
+    let state = State::locate()?;
+    let notes = Queue::of(&state, &call.conversation)
+        .map(|q| q.drain())
+        .unwrap_or_default();
+    (!notes.is_empty()).then(|| {
+        let message = notes.join("\n\n");
+        json!({"injectSteps": [{"ephemeralMessage": message}]})
+    })
 }
