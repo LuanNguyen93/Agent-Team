@@ -15,7 +15,7 @@ const REPLY_CHARS: usize = 1500;
 const KEPT: Duration = Duration::from_secs(30 * 86_400);
 
 /// Where this project's records are, and the git directory of this checkout.
-fn locate() -> Option<(PathBuf, PathBuf)> {
+pub(super) fn locate() -> Option<(PathBuf, PathBuf)> {
     let git = git_dir(&crate::project_root()?)?;
     Some((common_dir(&git).join("agent-team").join("handoff"), git))
 }
@@ -168,7 +168,7 @@ fn slash_command(text: &str) -> Option<String> {
     Some(format!("{} {args}", tag("command-name")?))
 }
 
-fn strings(list: &Value) -> Vec<String> {
+pub(super) fn strings(list: &Value) -> Vec<String> {
     let items = list.as_array().into_iter().flatten();
     items
         .filter_map(|v| v.as_str().map(str::to_string))
@@ -177,7 +177,7 @@ fn strings(list: &Value) -> Vec<String> {
 
 /// At most `max` characters, keeping the start and the end: a report leads
 /// with its outcome and closes with what is left to do.
-fn clip(text: &str, max: usize) -> String {
+pub(super) fn clip(text: &str, max: usize) -> String {
     let text = text.trim();
     let len = text.chars().count();
     if len <= max {
@@ -191,7 +191,7 @@ fn clip(text: &str, max: usize) -> String {
     out
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())

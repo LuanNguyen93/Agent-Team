@@ -14,8 +14,8 @@ pub mod state;
 pub mod transcript;
 
 use guards::{
-    attribution, budget, capture, delegation, file_length, handoff, heavy_load, recall, subagent,
-    tier,
+    attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
+    recall, subagent, tier,
 };
 use payload::Payload;
 use state::State;
@@ -65,6 +65,10 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
             // Plain stdout is the documented delivery for this event only.
             Answer::Say(notes.join("\n\n") + "\n")
         }
+        "SessionStart" if handoffs => match handoff_notes::on_start(p, state) {
+            Some(note) => Answer::Say(note + "\n"),
+            None => Answer::Silent,
+        },
         // Never says or blocks anything: it only leaves a record.
         "Stop" if handoffs => {
             handoff::on_stop(p);

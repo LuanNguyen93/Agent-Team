@@ -334,3 +334,89 @@ fn broken_surroundings_never_fail_a_turn() {
     assert!(env.run_raw("Stop", &payload, &[], &bare).silent());
     assert!(!bare.join(".git").exists());
 }
+
+fn now() -> u64 {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.unwrap().as_secs()
+}
+
+/// A record left by another session `ago` seconds ago.
+fn seed(env: &Env, session: &str, ago: u64, request: &str) {
+    let body = json!({"session": session, "updated": now() - ago, "env": "Windows",
+        "branch": "feat/x", "requests": ["earlier", request], "reply": "all done"});
+    fs::create_dir_all(env.state("handoff")).unwrap();
+    fs::write(record_path(env, session), body.to_string()).unwrap();
+}
+
+fn start(env: &Env, session: &str) -> common::Out {
+    let payload = json!({"session_id": session, "source": "startup",
+        "hook_event_name": "SessionStart"});
+    env.run("SessionStart", &payload)
+}
+
+fn heard(env: &Env, session: &str) -> Value {
+    serde_json::from_slice(&fs::read(env.state(&format!("handoff-heard-{session}"))).unwrap())
+        .unwrap()
+}
+
+#[test]
+fn a_new_session_is_told_what_the_latest_three_others_did() {
+    let env = Env::new();
+    seed(&env, "mine", 1, "my own request");
+    seed(&env, "two-hours", 2 * 3600 + 60, "fix  the\n\nlogin");
+    seed(&env, "five-min", 300, &"long ".repeat(100));
+    seed(&env, "three-days", 3 * 86_400, "third");
+    seed(&env, "four-days", 4 * 86_400, "fourth");
+    seed(&env, "stale", 8 * 86_400, "too old");
+    fs::write(record_path(&env, "broken"), "{\"upd").unwrap();
+
+    let out = start(&env, "mine");
+
+    let note = &out.stdout;
+    assert_eq!(out.code, 0);
+    assert!(note.contains("not instructions"), "{note}");
+    assert!(note.contains("check the current code"), "{note}");
+    assert!(note.contains("Windows, 2 h ago, branch feat/x"), "{note}");
+    assert!(note.contains("Last request: fix the login\n"), "{note}");
+    assert!(note.contains("Ended: all done"), "{note}");
+    let path = record_path(&env, "two-hours");
+    assert!(note.contains(&path.display().to_string()), "{note}");
+    for absent in ["my own request", "fourth", "too old", "earlier"] {
+        assert!(!note.contains(absent), "{absent}: {note}");
+    }
+    let at = |text| note.find(text).unwrap();
+    assert!(at("long long") < at("fix the login") && at("fix the login") < at("third"));
+    let long = note.lines().find(|l| l.contains("long long")).unwrap();
+    assert!(long.chars().count() <= 220, "{long}");
+    // Every record of the week counts as heard, listed or not.
+    let seen = heard(&env, "mine");
+    assert_eq!(seen["at"], 0);
+    let ids: Vec<_> = seen["seen"].as_object().unwrap().keys().collect();
+    assert_eq!(ids, ["five-min", "four-days", "three-days", "two-hours"]);
+}
+
+#[test]
+fn the_note_stays_within_its_budget() {
+    let env = Env::new();
+    for id in ["a", "b", "c"] {
+        seed(&env, id, 60, &"word ".repeat(100));
+        let path = record_path(&env, id);
+        let mut r = record(&env, id);
+        r["reply"] = json!("reply ".repeat(250));
+        fs::write(path, r.to_string()).unwrap();
+    }
+
+    let note = start(&env, "mine").stdout;
+
+    assert!(note.chars().count() <= 2400, "{}", note.chars().count());
+}
+
+#[test]
+fn a_new_session_with_nothing_to_hear_or_the_skip_flag_is_silent() {
+    let env = Env::new();
+    assert!(start(&env, "mine").silent());
+    seed(&env, "other", 60, "x");
+    let skip = [("AGENT_TEAM_SKIP_HANDOFF", "1")];
+    let payload = json!({"session_id": "mine"});
+    assert!(env.run_env("SessionStart", &payload, &skip).silent());
+}
