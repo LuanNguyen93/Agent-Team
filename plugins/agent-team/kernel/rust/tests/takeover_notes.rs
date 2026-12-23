@@ -35,6 +35,15 @@ fn done(env: &Env, session: &str, ago: u64, request: &str) {
     env.save_record(session, &body);
 }
 
+/// The same place as the system running the test spells it.
+fn here<'a>(unix: &'a str, windows: &'a str) -> &'a str {
+    if cfg!(windows) {
+        windows
+    } else {
+        unix
+    }
+}
+
 fn start(env: &Env, session: &str) -> Out {
     env.run("SessionStart", &json!({"session_id": session}))
 }
@@ -47,14 +56,14 @@ fn a_cut_off_turn_is_announced_with_what_was_asked_and_how_far_it_got() {
     let note = start(&env, "mine").stdout;
 
     let path = env.record_path("aaa").display().to_string();
+    let folder = here("/mnt/d/work/proj", r"D:\work\proj");
     let expected = format!(
         "- Windows, 3 min ago, branch feat/x: UNFINISHED, rate_limit ({LIMIT})\n  \
          Asked: add a login page\n  \
          Got as far as: Wrote the form. Next the tests.\n  \
-         Folder: /mnt/d/work/proj\n  \
+         Folder: {folder}\n  \
          Record: {path}\n{HINT}"
     );
-    #[cfg(not(windows))]
     assert!(note.contains(&expected), "{note}");
     assert!(!note.contains("Ended"), "{note}");
 }

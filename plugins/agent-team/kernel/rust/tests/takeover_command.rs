@@ -31,6 +31,15 @@ fn command(env: &Env, args: &[&str], vars: &[(&str, &str)]) -> Out {
     env.run_args_env(&[&["handoff"], args].concat(), vars)
 }
 
+/// The same place as the system running the test spells it.
+fn here<'a>(unix: &'a str, windows: &'a str) -> &'a str {
+    if cfg!(windows) {
+        windows
+    } else {
+        unix
+    }
+}
+
 #[test]
 fn open_prints_each_unfinished_record_in_full() {
     let env = Env::new();
@@ -62,12 +71,14 @@ fn open_prints_each_unfinished_record_in_full() {
     ] {
         assert!(text.contains(part), "{part}: {text}");
     }
-    #[cfg(not(windows))]
-    for part in [
-        "folder: /mnt/d/work/proj\n",
-        "transcript: /mnt/d/work/t.jsonl\n",
+    for (name, place) in [
+        ("folder", here("/mnt/d/work/proj", r"D:\work\proj")),
+        (
+            "transcript",
+            here("/mnt/d/work/t.jsonl", r"D:\work\t.jsonl"),
+        ),
     ] {
-        assert!(text.contains(part), "{part}: {text}");
+        assert!(text.contains(&format!("{name}: {place}\n")), "{text}");
     }
     assert!(!text.contains("Session done") && !text.contains("Session old"));
 }
@@ -86,11 +97,10 @@ fn open_as_json_keeps_the_record_and_adds_where_things_are() {
     }
     assert_eq!(all[0]["record"], json!(env.record_path("aaa")));
     assert_eq!(all[0]["last_activity"], body["updated"]);
-    #[cfg(not(windows))]
-    {
-        assert_eq!(all[0]["folder"], "/mnt/d/work/proj");
-        assert_eq!(all[0]["transcript_here"], "/mnt/d/work/t.jsonl");
-    }
+    let folder = here("/mnt/d/work/proj", r"D:\work\proj");
+    let transcript = here("/mnt/d/work/t.jsonl", r"D:\work\t.jsonl");
+    assert_eq!(all[0]["folder"], folder);
+    assert_eq!(all[0]["transcript_here"], transcript);
 }
 
 #[test]
