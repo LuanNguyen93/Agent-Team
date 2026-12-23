@@ -221,17 +221,17 @@ fn continue_typed_while_the_limit_holds_keeps_the_work() {
 fn the_first_cut_off_request_and_the_newest_are_the_ones_kept() {
     let env = Env::new();
     let t = env.write("a.jsonl", &[]);
-    for request in ["a", "b", "c", "d"] {
+    for request in ["a", "b", "c", "d", "e", "f"] {
         limited(&env, &t, request, "");
     }
-    limited(&env, &t, "d", "got further");
+    limited(&env, &t, "f", "got further");
 
-    env.prompt("aaa", &t, "e");
+    env.prompt("aaa", &t, "g");
 
     assert_eq!(
         env.record("aaa")["open"]["before"],
-        json!([{"request": "a"}, {"request": "c"},
-            {"request": "d", "progress": "got further"}])
+        json!([{"request": "a"}, {"request": "c"}, {"request": "d"}, {"request": "e"},
+            {"request": "f", "progress": "got further"}])
     );
     env.cut_off("aaa", &t);
     let open = env.record("aaa")["open"].clone();

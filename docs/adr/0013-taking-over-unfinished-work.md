@@ -27,7 +27,7 @@ nothing of that turn: the request being worked on was exactly what was lost.
   session is told once when it comes back, so it does not do the work again.
 - **Cut-off work is carried forward.** A person types "continue" while the limit
   still holds, and a taker can run out too. So a turn that starts over cut-off
-  work, or takes it, keeps what came before it (`open.before`, at most three).
+  work, or takes it, keeps what came before it (`open.before`, at most five).
 - **The state of the code is not recorded.** Both see the same folder, so the
   taker reads `git status` and `git diff`, which cannot be out of date.
 - **Approvals are not carried over.** The taker asks again before a merge or

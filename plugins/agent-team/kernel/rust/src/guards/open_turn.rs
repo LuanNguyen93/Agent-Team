@@ -10,7 +10,7 @@ use std::path::Path;
 const REQUEST_CHARS: usize = 4000;
 const SAID_CHARS: usize = 300;
 const PROGRESS_CHARS: usize = 1500;
-const KEPT_BEFORE: usize = 3;
+const KEPT_BEFORE: usize = 5;
 
 /// A headless run is nobody's work to take over.
 fn headless() -> bool {
