@@ -31,12 +31,12 @@ scripts broke the test environment.
 
 ## Evidence
 
-Replayed over the logs of one project (224 prompts, 114 subagent tasks, about
+Replayed over the logs of one project (224 prompts, 116 subagent tasks, about
 3,600 Bash calls) against a vault of four notes, one of them from that project.
 Counting words anywhere in the text recalled the note in 38 tasks. Requiring
 them close together gave 22, and all 22 dealt with init scripts or
 `SchemaRepair`. Six tasks that mention `SchemaRepair` in passing got nothing.
-The three unrelated notes were never recalled. A lesson was asked for 14 times,
+The three unrelated notes were never recalled. A lesson was asked for 13 times,
 each after a real check had failed three to seven times.
 
 ## Trade-offs
