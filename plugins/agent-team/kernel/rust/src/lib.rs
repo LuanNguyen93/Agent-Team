@@ -32,6 +32,7 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
     let state = state.as_ref();
     let context_guards = !env_flag("AGENT_TEAM_SKIP_CONTEXT_GUARD");
     let brain = !env_flag("AGENT_TEAM_SKIP_BRAIN");
+    let handoffs = !env_flag("AGENT_TEAM_SKIP_HANDOFF");
     match event {
         "PreToolUse" => pre_tool(p, state, context_guards, brain),
         "PostToolUse" => {
@@ -65,7 +66,7 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
             Answer::Say(notes.join("\n\n") + "\n")
         }
         // Never says or blocks anything: it only leaves a record.
-        "Stop" => {
+        "Stop" if handoffs => {
             handoff::on_stop(p);
             Answer::Silent
         }

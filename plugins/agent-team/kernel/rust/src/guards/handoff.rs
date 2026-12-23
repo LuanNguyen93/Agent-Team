@@ -7,11 +7,12 @@ use crate::state::{common_dir, git_dir, State};
 use crate::transcript::records_from;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const KEPT_REQUESTS: usize = 3;
 const REQUEST_CHARS: usize = 500;
 const REPLY_CHARS: usize = 1500;
+const KEPT: Duration = Duration::from_secs(30 * 86_400);
 
 /// Where this project's records are, and the git directory of this checkout.
 fn locate() -> Option<(PathBuf, PathBuf)> {
@@ -37,7 +38,7 @@ pub fn on_stop(p: &Payload) {
 fn record(p: &Payload) -> Option<()> {
     let name = file_name(p.session())?;
     let (dir, git) = locate()?;
-    let records = State::at(dir)?;
+    let records = State::at(dir.clone())?;
     // The last record says how far the transcript has been read.
     let old: Value = records
         .read(&name)
@@ -47,12 +48,19 @@ fn record(p: &Payload) -> Option<()> {
     let mut requests = strings(&old["requests"]);
     let mut offset = old["offset"].as_u64().unwrap_or(0);
     if let Some(transcript) = p.transcript() {
+        // Shorter than what was read: the file was replaced.
+        if std::fs::metadata(transcript).is_ok_and(|m| m.len() < offset) {
+            offset = 0;
+            requests.clear();
+        }
+        let (mut scripted, mut asked) = (false, false);
         // Tool results are the bulk of the file and hold no request.
         let wanted = |l: &str| {
             (l.contains("\"user\"") && !l.contains("\"tool_result\""))
                 || l.contains("\"queued_command\"")
         };
         let read = records_from(transcript, offset, wanted, |r| {
+            scripted |= r["promptSource"] == "sdk";
             let Some(request) = typed_request(r) else {
                 return;
             };
@@ -61,11 +69,19 @@ fn record(p: &Payload) -> Option<()> {
                 first.clone_from(&request);
             }
             requests.push(request);
+            asked = true;
             if requests.len() > KEPT_REQUESTS {
                 requests.remove(0);
             }
         });
         offset = read.unwrap_or(offset);
+        // A headless run would crowd out the person's own sessions.
+        if scripted && !asked {
+            return None;
+        }
+    }
+    if requests.is_empty() && p.last_reply().trim().is_empty() {
+        return None;
     }
     let body = json!({
         "session": p.session(),
@@ -79,7 +95,20 @@ fn record(p: &Payload) -> Option<()> {
         "transcript": p.transcript(),
         "offset": offset,
     });
+    prune(&dir);
     records.write(&name, &body.to_string()).then_some(())
+}
+
+/// Drops records, and writes cut short, that nothing will read again.
+fn prune(dir: &Path) {
+    for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = file.path();
+        let ours = path.extension().is_some_and(|e| e == "json" || e == "tmp");
+        let modified = file.metadata().and_then(|m| m.modified());
+        if ours && modified.is_ok_and(|m| m.elapsed().is_ok_and(|age| age > KEPT)) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 /// Blocks and records the harness writes in the user's name.
@@ -108,7 +137,8 @@ fn typed_request(r: &Value) -> Option<String> {
         _ => return None,
     };
     // Older and headless sessions record no origin.
-    if flagged || origin["kind"].as_str().is_some_and(|k| k != "human") {
+    let scripted = r["promptSource"] == "sdk";
+    if flagged || scripted || origin["kind"].as_str().is_some_and(|k| k != "human") {
         return None;
     }
     let typed = |t: &&str| !INJECTED.iter().any(|tag| t.trim_start().starts_with(tag));

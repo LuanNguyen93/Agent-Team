@@ -7,6 +7,7 @@ use common::Env;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 fn typed(text: &str) -> Value {
     json!({"type": "user", "origin": {"kind": "human"},
@@ -214,4 +215,122 @@ fn a_path_written_by_the_other_side_of_the_machine_is_translated() {
         assert_eq!(linux(native), None, "{native}");
         assert_eq!(windows(native), None, "{native}");
     }
+}
+
+#[test]
+fn the_skip_flag_turns_recording_off() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[typed("go")]);
+
+    let skip = [("AGENT_TEAM_SKIP_HANDOFF", "1")];
+    env.run_env("Stop", &stop("aaa", &t, "done"), &skip);
+
+    assert!(!record_path(&env, "aaa").exists());
+}
+
+#[test]
+fn a_turn_with_neither_request_nor_reply_is_not_recorded() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[]);
+
+    env.run("Stop", &stop("aaa", &t, "  "));
+
+    assert!(!record_path(&env, "aaa").exists());
+}
+
+#[test]
+fn a_headless_run_is_not_recorded() {
+    let env = Env::new();
+    let sdk = with(user(json!("scripted")), "promptSource", json!("sdk"));
+    let t = env.write("a.jsonl", std::slice::from_ref(&sdk));
+
+    env.run("Stop", &stop("aaa", &t, "done"));
+
+    assert!(!record_path(&env, "aaa").exists());
+}
+
+#[test]
+fn a_headless_turn_does_not_stop_a_persons_session_from_being_recorded() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[typed("one")]);
+    env.run("Stop", &stop("aaa", &t, "did one"));
+    let sdk = with(user(json!("scripted")), "promptSource", json!("sdk"));
+    env.append(&t, &[sdk]);
+    env.run("Stop", &stop("aaa", &t, "did the script"));
+    assert_eq!(record(&env, "aaa")["reply"], "did one");
+
+    env.append(&t, &[typed("two")]);
+    env.run("Stop", &stop("aaa", &t, "did two"));
+
+    let r = record(&env, "aaa");
+    assert_eq!(r["requests"], json!(["one", "two"]));
+    assert_eq!(r["reply"], "did two");
+}
+
+fn age(path: &Path, days: u64) {
+    let then = SystemTime::now() - Duration::from_secs(days * 86_400);
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(then).unwrap();
+}
+
+#[test]
+fn writing_a_record_deletes_those_older_than_thirty_days() {
+    let env = Env::new();
+    let dir = env.state("handoff");
+    fs::create_dir_all(&dir).unwrap();
+    for (name, days) in [
+        ("old.json", 31),
+        ("old.json.7.tmp", 31),
+        ("recent.json", 29),
+        ("keep.txt", 31),
+    ] {
+        fs::write(dir.join(name), "{}").unwrap();
+        age(&dir.join(name), days);
+    }
+    let t = env.write("a.jsonl", &[typed("go")]);
+
+    env.run("Stop", &stop("aaa", &t, "done"));
+
+    let left = |name: &str| dir.join(name).exists();
+    assert!(!left("old.json") && !left("old.json.7.tmp"));
+    assert!(left("recent.json") && left("keep.txt") && left("aaa.json"));
+}
+
+#[test]
+fn a_transcript_shorter_than_last_time_is_read_again_from_the_start() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[typed("a long first request"), typed("two")]);
+    env.run("Stop", &stop("aaa", &t, "ok"));
+    env.write("a.jsonl", &[typed("new")]);
+
+    env.run("Stop", &stop("aaa", &t, "ok"));
+
+    assert_eq!(record(&env, "aaa")["requests"], json!(["new"]));
+}
+
+#[test]
+fn broken_surroundings_never_fail_a_turn() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[typed("go")]);
+    // A half-written record is replaced.
+    fs::create_dir_all(env.state("handoff")).unwrap();
+    fs::write(record_path(&env, "aaa"), "{\"first\": \"x").unwrap();
+    assert!(env.run("Stop", &stop("aaa", &t, "done")).silent());
+    assert_eq!(record(&env, "aaa")["first"], "go");
+    // No transcript: the reply alone is still worth keeping.
+    let gone = env.root.join("gone.jsonl");
+    assert!(env.run("Stop", &stop("bbb", &gone, "done")).silent());
+    assert_eq!(record(&env, "bbb")["requests"], json!([]));
+    // A session id never escapes the directory.
+    for id in ["../escape", "a/b", "nosession", ""] {
+        assert!(env.run("Stop", &stop(id, &t, "done")).silent(), "{id}");
+    }
+    assert!(!env.state("escape.json").exists());
+    assert_eq!(fs::read_dir(env.state("handoff")).unwrap().count(), 2);
+    // No git directory.
+    let payload = stop("aaa", &t, "done").to_string();
+    let bare = env.root.join("bare");
+    fs::create_dir_all(&bare).unwrap();
+    assert!(env.run_raw("Stop", &payload, &[], &bare).silent());
+    assert!(!bare.join(".git").exists());
 }
