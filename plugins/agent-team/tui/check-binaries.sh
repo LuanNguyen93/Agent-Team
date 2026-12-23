@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Verifies that the five committed TUI binaries under bin/ still match
+# Verifies that the five committed binaries of one crate - the TUI by default,
+# the hook kernel with --tui-root ../kernel --bin-name agent-team-hook - match
 # bin/MANIFEST: each binary's own SHA-256, and the srcHash every MANIFEST line
 # carries against the source tree that would produce it. This is CI's blocking
 # gate against a binary that has silently lagged its source (docs/adr/0002).
@@ -48,16 +49,25 @@ set -u
 # tests/src-hash-consistency.test.sh to compare this script's recomputation
 # directly against build.rs's embedded value, on the same source tree.
 TUI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIN_NAME="agent-team-tui"
 PRINT_SRC_HASH=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --tui-root)
       if [ "$#" -lt 2 ]; then
-        echo "usage: check-binaries.sh [--tui-root PATH] [--print-src-hash]" >&2
+        echo "usage: check-binaries.sh [--tui-root PATH] [--bin-name NAME] [--print-src-hash]" >&2
         exit 64
       fi
       TUI_ROOT="$(cd "$2" && pwd)"
+      shift 2
+      ;;
+    --bin-name)
+      if [ "$#" -lt 2 ]; then
+        echo "usage: check-binaries.sh [--tui-root PATH] [--bin-name NAME] [--print-src-hash]" >&2
+        exit 64
+      fi
+      BIN_NAME="$2"
       shift 2
       ;;
     --print-src-hash)
@@ -65,7 +75,7 @@ while [ "$#" -gt 0 ]; do
       shift
       ;;
     *)
-      echo "usage: check-binaries.sh [--tui-root PATH] [--print-src-hash]" >&2
+      echo "usage: check-binaries.sh [--tui-root PATH] [--bin-name NAME] [--print-src-hash]" >&2
       exit 64
       ;;
   esac
@@ -79,8 +89,8 @@ TRIPLES="x86_64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin x86_64-
 
 binary_name_for() {
   case "$1" in
-    x86_64-pc-windows-msvc) echo "agent-team-tui.exe" ;;
-    *) echo "agent-team-tui" ;;
+    x86_64-pc-windows-msvc) echo "$BIN_NAME.exe" ;;
+    *) echo "$BIN_NAME" ;;
   esac
 }
 

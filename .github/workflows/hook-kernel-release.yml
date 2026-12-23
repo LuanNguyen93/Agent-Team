@@ -1,0 +1,123 @@
+name: Hook kernel release
+
+# Builds the five hook-kernel binaries and commits them back to the branch that
+# was pushed, so they are reviewed in the same pull request as their source
+# (docs/adr/0009). Opt-in by branch name: an ordinary branch never triggers it.
+on:
+  push:
+    branches:
+      - "kernel-release/**"
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: hook-kernel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { triple: x86_64-pc-windows-msvc, os: windows-latest, exe: .exe, native: true }
+          - { triple: x86_64-apple-darwin, os: macos-latest, native: true }
+          - { triple: aarch64-apple-darwin, os: macos-latest, native: true }
+          - { triple: x86_64-unknown-linux-musl, os: ubuntu-latest, linker: rust-lld, native: true }
+          # Cross-compiled and never run, as ADR-0002 accepts for this triple.
+          - { triple: aarch64-unknown-linux-musl, os: ubuntu-latest, linker: rust-lld, native: false }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+        working-directory: plugins/agent-team/kernel/rust
+    env:
+      # musl is fully static and self-contained, so rust-lld is all it needs.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.linker }}
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.linker }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+          components: rustfmt, clippy
+      # The Apple Silicon runner executes the Intel build through Rosetta.
+      - name: Install Rosetta
+        if: matrix.triple == 'x86_64-apple-darwin'
+        run: softwareupdate --install-rosetta --agree-to-license || true
+      - name: fmt and clippy
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        if: matrix.native
+        run: cargo test --locked --target ${{ matrix.triple }}
+      - name: Build
+        run: cargo build --locked --release --target ${{ matrix.triple }}
+      - name: Stage
+        run: |
+          set -eu
+          mkdir -p dist
+          cp "target/${{ matrix.triple }}/release/agent-team-hook${{ matrix.exe }}" dist/
+          if [ "${{ matrix.native }}" = "true" ]; then
+            "./dist/agent-team-hook${{ matrix.exe }}" --build-info > dist/build-info.txt
+          fi
+      - name: Wiring test against this runner's own binary
+        if: matrix.native
+        working-directory: plugins/agent-team
+        run: |
+          set -eu
+          bash scripts/tests/hook.test.sh
+          AGENT_TEAM_HOOK_BIN="$PWD/kernel/rust/dist/agent-team-hook${{ matrix.exe }}" bash scripts/hook.sh --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hook-${{ matrix.triple }}
+          path: plugins/agent-team/kernel/rust/dist
+
+  publish:
+    # Needs every build, so a partial MANIFEST cannot be written.
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hook-*
+          path: ${{ runner.temp }}/artifacts
+      - name: Assemble bin/ and MANIFEST
+        working-directory: plugins/agent-team/kernel
+        run: |
+          set -eu
+          src_hash="$(bash ../tui/check-binaries.sh --tui-root . --bin-name agent-team-hook --print-src-hash)"
+          rm -rf bin
+          mkdir -p bin
+          for dir in "$RUNNER_TEMP"/artifacts/hook-*; do
+            triple="${dir##*/hook-}"
+            if [ -f "$dir/build-info.txt" ] && ! grep -q "^srcHash: $src_hash" "$dir/build-info.txt"; then
+              echo "$triple was not built from this source ($src_hash):"
+              cat "$dir/build-info.txt"
+              exit 1
+            fi
+            bin="$(ls "$dir" | grep '^agent-team-hook')"
+            install -D -m 755 "$dir/$bin" "bin/$triple/$bin"
+            printf '%s\t%s\t%s\n' "$triple" "$(sha256sum "bin/$triple/$bin" | cut -d' ' -f1)" "$src_hash" >> bin/MANIFEST
+          done
+          bash ../tui/check-binaries.sh --tui-root . --bin-name agent-team-hook
+      - name: Commit to this branch
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugins/agent-team/kernel/bin
+          if git diff --cached --quiet; then
+            echo "No binary changes to commit"
+            exit 0
+          fi
+          git commit -m "chore(kernel): publish hook kernel binaries and MANIFEST"
+          # A plain push: if the branch moved meanwhile, these binaries are stale
+          # and must not land.
+          git push origin "HEAD:${GITHUB_REF}"

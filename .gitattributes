@@ -2,3 +2,5 @@
 *.png binary
 *.jpg binary
 *.excalidraw text eol=lf
+*.exe binary
+plugins/agent-team/kernel/bin/*/agent-team-hook binary
