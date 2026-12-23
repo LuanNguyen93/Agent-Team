@@ -98,6 +98,12 @@ kept "another session's worktree" own "session"
 CLAUDE_CODE_SESSION_ID=me run clean "$WTS/own" --yes
 check "a session may remove the worktree it worked in itself" '[ $RC -eq 0 ] && [ ! -e "$WTS/own" ]'
 unset CLAUDE_CODE_SESSION_ID
+# Antigravity names its session in another variable.
+fresh; donewt agy; session conv-1 "$WTS/agy" 60
+ANTIGRAVITY_CONVERSATION_ID=conv-2 run clean "$WTS/agy" --yes
+check "another Antigravity conversation's worktree is kept" '[ $RC -ne 0 ] && there agy && has "session"'
+ANTIGRAVITY_CONVERSATION_ID=conv-1 run clean "$WTS/agy" --yes
+check "an Antigravity conversation may remove the worktree it worked in itself" '[ $RC -eq 0 ] && [ ! -e "$WTS/agy" ]'
 fresh; donewt esc; session s1 'D:\\work\\uat' 60
 run clean --yes
 check "a folder called uat is not read as an escape" '[ ! -e "$WTS/esc" ]'

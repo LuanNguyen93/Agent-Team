@@ -11,7 +11,7 @@ nope() { FAIL=$((FAIL+1)); printf '  FAIL %s\n     %s\n' "$1" "$2"; }
 
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t agentteam)"; TMP="$(cd "$TMP" && pwd -P)"
 trap 'rm -rf "$TMP"' EXIT
-unset CLAUDE_CODE_SESSION_ID
+unset CLAUDE_CODE_SESSION_ID ANTIGRAVITY_CONVERSATION_ID
 export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\temail = t@t\n\tname = t\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 # Git for Windows answers `-h` only inside a repository.

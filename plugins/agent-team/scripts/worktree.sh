@@ -299,7 +299,7 @@ session_reason() {
   while IFS= read -r f; do
     # The session that did the work is the one that cleans up after it.
     case "${f##*/}" in
-      "${CLAUDE_CODE_SESSION_ID:-}.json") continue ;;
+      "${CLAUDE_CODE_SESSION_ID:-}.json"|"${ANTIGRAVITY_CONVERSATION_ID:-}.json") continue ;;
     esac
     read_record "$f"
     [ -n "$now" ] || now="$(date +%s)"
