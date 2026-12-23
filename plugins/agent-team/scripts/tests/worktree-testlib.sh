@@ -14,7 +14,9 @@ trap 'rm -rf "$TMP"' EXIT
 unset CLAUDE_CODE_SESSION_ID
 export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\temail = t@t\n\tname = t\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
-RELATIVE=false; git worktree add -h 2>&1 | grep -q 'relative-paths' && RELATIVE=true
+# Git for Windows answers `-h` only inside a repository.
+git init -q "$TMP/probe"
+RELATIVE=false; git -C "$TMP/probe" worktree add -h 2>&1 | grep -q 'relative-paths' && RELATIVE=true
 
 commit() { # <repo> <file> <content> <message>
   printf '%s\n' "$3" > "$1/$2"; git -C "$1" add "$2"; git -C "$1" commit -qm "$4"
