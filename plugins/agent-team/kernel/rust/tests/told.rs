@@ -231,3 +231,27 @@ fn a_record_that_is_gone_or_unreadable_counts_as_closed() {
         assert!(!taken_path(&env, "aaa").exists());
     }
 }
+
+#[test]
+fn a_claim_left_by_a_killed_hook_is_claimed_again_by_one() {
+    let env = Env::new();
+    let ls = tool_call(&env, "aaa", "ls");
+    let claim = env.state("handoff").join("aaa.told");
+    let killed = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+    for _ in 0..5 {
+        take(&env, "aaa", "");
+        let left = fs::File::create(&claim).unwrap();
+        left.set_modified(killed).unwrap();
+
+        let told = std::thread::scope(|s| {
+            let calls: Vec<_> = (0..8)
+                .map(|_| s.spawn(|| env.run("PreToolUse", &ls)))
+                .collect();
+            let outs = calls.into_iter().map(|c| c.join().unwrap());
+            outs.filter(|o| o.stdout.contains(HEARD)).count()
+        });
+
+        assert_eq!(told, 1);
+        assert!(!claim.exists());
+    }
+}

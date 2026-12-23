@@ -7,7 +7,12 @@ use super::taken::{self, Taken};
 use crate::payload::Payload;
 use crate::state::State;
 use serde_json::Value;
+use std::fs::File;
 use std::path::Path;
+use std::time::Duration;
+
+/// A claim this old was left by a hook killed before it could remove it.
+const STALE: Duration = Duration::from_secs(60);
 
 /// Runs on every tool call, so one file check settles that there is no news.
 pub fn check(p: &Payload) -> Option<String> {
@@ -19,10 +24,23 @@ pub fn check(p: &Payload) -> Option<String> {
     let taken_file = taken::path(&dir, session).filter(|f| f.exists())?;
     // Two hooks at once: whoever creates the claim tells.
     let claim = dir.join(file_name(session, "told")?);
-    std::fs::File::create_new(&claim).ok()?;
+    if !claimed(&claim) {
+        return None;
+    }
     let note = tell(&dir, session, &taken_file);
     let _ = std::fs::remove_file(claim);
     note
+}
+
+/// Two that find one claim stale may both get past this. Only one of them can
+/// remove `.taken`, so still only one tells.
+fn claimed(claim: &Path) -> bool {
+    let create = || File::create_new(claim).is_ok();
+    let stale = || {
+        let made = claim.metadata().and_then(|m| m.modified());
+        made.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > STALE))
+    };
+    create() || (stale() && std::fs::remove_file(claim).is_ok() && create())
 }
 
 fn tell(dir: &Path, session: &str, taken_file: &Path) -> Option<String> {
