@@ -30,7 +30,12 @@ fresh() {
   printf '/.agent-team.json\n.env*\nnode_modules/\n' >> "$REPO/.git/info/exclude"
   WTS="$REPO/.claude/worktrees"
 }
-run() { OUT="$(cd "${CWD:-$REPO}" && bash "$WT" "$@" 2>&1)"; RC=$?; }
+# Git for Windows prints C:/... where Git Bash says /tmp/...
+WINTMP="$(cygpath -m "$TMP" 2>/dev/null)" || WINTMP=""
+run() {
+  OUT="$(cd "${CWD:-$REPO}" && bash "$WT" "$@" 2>&1)"; RC=$?
+  [ -z "$WINTMP" ] || OUT="${OUT//"$WINTMP"/$TMP}"
+}
 has() { printf '%s' "$OUT" | grep -qF -- "$1"; }
 check() { if eval "$2"; then ok "$1"; else nope "$1" "rc=$RC out='$OUT'"; fi; }
 
