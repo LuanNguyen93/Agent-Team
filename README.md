@@ -141,7 +141,7 @@ mechanical part:
 |---|---|
 | `new <branch> [--base <ref>]` | Create a worktree in `.claude/worktrees` on a new branch from the latest integration branch |
 | `list` | Show the repository's worktrees |
-| `clean [<path>...] [--yes]` | Remove finished worktrees; without `--yes` it only says what it would do. Keeps anything uncommitted, unpushed, in use or in doubt, and never deletes a branch |
+| `clean [<path>...] [--yes]` | Remove finished worktrees; without `--yes` it only says what it would do. Keeps anything uncommitted, unpushed, in use or in doubt, and never deletes a branch. Ignored files such as build output go with the folder |
 | `repair` | Convert existing worktree links to relative paths, which hold on both Windows and WSL |
 
 Where Windows and WSL share a folder, never run `git worktree prune`: each side
