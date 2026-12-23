@@ -266,4 +266,64 @@ fresh; donewt genv; donewt gok; echo dirty >> "$WTS/genv/a.txt"
 GIT_DIR="$REPO/.git" GIT_WORK_TREE="$REPO" run clean --yes
 check "an inherited GIT_DIR is ignored" '[ -f "$WTS/genv/genv.txt" ] && [ ! -e "$WTS/gok" ]'
 
+# Git for Windows takes a worktree away but leaves the folders that lead to a
+# junction, such as a node_modules linked to the main checkout.
+fresh; donewt left; donewt more
+mkdir -p "$REPO/node_modules/pkg"; echo precious > "$REPO/node_modules/pkg/f"
+mkdir "$ROOT/shim3"; cat > "$ROOT/shim3/git" <<EOS
+#!/usr/bin/env bash
+"$(command -v git)" "\$@"; rc=\$?
+case "\$*" in "worktree remove "*)
+  mkdir -p "\$3/mobile"; ln -s "$REPO/node_modules" "\$3/mobile/node_modules"
+  case "\$3" in *more) echo mine > "\$3/mobile/file" ;; esac ;;
+esac
+exit \$rc
+EOS
+chmod +x "$ROOT/shim3/git"; PATH="$ROOT/shim3:$PATH"; hash -r
+run clean --yes
+PATH="${PATH#"$ROOT/shim3:"}"; hash -r
+check "a leftover folder that only holds links goes too, not what they lead to" '[ ! -e "$WTS/left" ] && [ "$(cat "$REPO/node_modules/pkg/f")" = precious ]'
+check "a leftover folder with a file in it stays and is reported" '[ -f "$WTS/more/mobile/file" ] && has "left behind"'
+
+# GitHub deletes the branch after a squash merge, so its commits are on no
+# remote, but the base holds the content and the local branch stays.
+fresh; mkwt gonebranch; commit "$WTS/gonebranch" g.txt g "feat: g"; old gonebranch
+mkwt nobranch; commit "$WTS/nobranch" g.txt g "feat: g again"; git -C "$WTS/nobranch" checkout -q --detach; old nobranch
+git clone -q -b uat "$REMOTE" "$ROOT/other" 2>/dev/null; commit "$ROOT/other" g.txt g "squash of g"
+git -C "$ROOT/other" push -q origin uat 2>/dev/null; git -C "$REPO" fetch -q
+run list
+if git merge-tree --write-tree HEAD HEAD >/dev/null 2>&1 || git -C "$REPO" merge-tree --write-tree HEAD HEAD >/dev/null 2>&1; then
+  check "a squash merge whose remote branch is gone is finished" 'is gonebranch finished'
+fi
+check "the same commits without a branch to keep them are active" 'is nobranch active && why nobranch "on no remote"'
+
+echo "worktree.sh repair"
+fresh
+export WT_MOUNT_ROOT="$ROOT/mnt"
+mkdir -p "$ROOT/mnt/d"
+git -C "$REPO" worktree add -q -b win "$ROOT/mnt/d/my win" origin/uat
+git -C "$REPO" worktree add -q -b abs "$WTS/abs" origin/uat
+git -C "$REPO" worktree add -q -b gone "$ROOT/mnt/d/gone" origin/uat
+admin() { git -C "$1" rev-parse --git-dir; }
+win_admin="$(admin "$ROOT/mnt/d/my win")"; gone_admin="$(admin "$ROOT/mnt/d/gone")"
+printf 'D:/my win/.git\n' > "$win_admin/gitdir"; printf 'gitdir: D:/repo/.git/worktrees/%s\n' "${win_admin##*/}" > "$ROOT/mnt/d/my win/.git"
+printf 'D:/nowhere/.git\n' > "$gone_admin/gitdir"; rm -rf "$ROOT/mnt/d/gone"
+if $RELATIVE; then
+  mkdir -p "$ROOT/shim"; cat > "$ROOT/shim/git" <<EOS
+#!/usr/bin/env bash
+case "\$*" in *"worktree repair -h"*) echo "usage: git worktree repair"; exit 129 ;; esac
+exec "$(command -v git)" "\$@"
+EOS
+  chmod +x "$ROOT/shim/git"; PATH="$ROOT/shim:$PATH"; hash -r
+  run repair
+  check "old git: refuses, changes nothing, says what relative links cost" '[ $RC -ne 0 ] && printf "%s" "$OUT" | grep -qi "older than 2.48" && grep -q "^gitdir: D:/" "$ROOT/mnt/d/my win/.git"'
+  PATH="${PATH#"$ROOT/shim:"}"; hash -r
+  run repair
+  check "converts links written by the other side to relative ones" '[ $RC -eq 0 ] && grep -q "^gitdir: \.\./" "$ROOT/mnt/d/my win/.git" && grep -q "^\.\./" "$win_admin/gitdir" && git -C "$ROOT/mnt/d/my win" status >/dev/null 2>&1'
+  check "converts absolute links of this side too" 'grep -q "^gitdir: \.\./" "$WTS/abs/.git"'
+  check "says older git cannot open the repository afterwards" 'printf "%s" "$OUT" | grep -qi "older than 2.48"'
+  check "keeps the registration of a missing one" '[ -f "$gone_admin/gitdir" ] && grep -q "D:/nowhere" "$gone_admin/gitdir"'
+fi
+unset WT_MOUNT_ROOT
+
 echo; echo "passed: $PASS  failed: $FAIL"; [ "$FAIL" -eq 0 ]

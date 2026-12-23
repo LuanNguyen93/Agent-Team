@@ -5,6 +5,8 @@
 #   worktree.sh list [--json]                 every linked worktree and its class
 #   worktree.sh clean [<path>...] [--yes]     remove finished ones; without --yes
 #                                             only say what would happen
+#   worktree.sh repair                        make existing links relative, so that
+#                                             Windows and WSL can both read them
 #
 # Worktrees live in <main checkout>/.claude/worktrees. Runs in Git Bash, on
 # macOS (bash 3.2) and on Linux. It never runs `git worktree prune`: a worktree
@@ -23,7 +25,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$DIR/pr-lib.sh"
 
 die() { echo "Error: $*" >&2; exit 1; }
-usage() { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # supports_relative <add|repair> - read the help into a variable: `-h` exits 129,
 # which pipefail would report instead of the match.
@@ -150,7 +152,15 @@ classify() {
     || { REASON="git status failed"; return; }
   [ -z "$changes" ] || { REASON="uncommitted or untracked files"; return; }
   count="$(git rev-list --count "$head" --not --remotes 2>/dev/null)" || { REASON="cannot read its commits"; return; }
-  [ "$count" = 0 ] || { REASON="$count commit(s) on no remote"; return; }
+  if [ "$count" != 0 ]; then
+    # A squash merge whose remote branch was deleted: the content is in the
+    # base, and the local branch, which is never deleted, keeps the commits.
+    for base in $INTEGRATION $DEFAULT; do
+      [ -n "${W_BRANCH[$1]}" ] && merged "$head" "$base" || continue
+      CLASS=finished; REASON="its content is in $base"; return
+    done
+    REASON="$count commit(s) on no remote"; return
+  fi
   for base in $INTEGRATION $DEFAULT; do
     merged "$head" "$base" || continue
     # The .git file is written when the worktree is made.
@@ -288,6 +298,32 @@ find_worktree() {
   return 1
 }
 
+# sweep <path> - Git for Windows leaves the folders that lead to a junction,
+# such as a linked node_modules. Remove those links, never what they lead to,
+# and only when nothing else is there. Fails when something is.
+sweep() {
+  [ -d "$1" ] || return 0
+  [ -z "$(find "$1" ! -type d ! -type l 2>/dev/null | head -1)" ] || return 1
+  find "$1" -type l -exec rm -f {} \;
+  find "$1" -depth -type d -exec rmdir {} \; 2>/dev/null
+  [ ! -e "$1" ]
+}
+
+cmd_repair() {
+  local i p paths; paths=()
+  supports_relative repair \
+    || die "this git cannot make links relative (needs 2.48+). Note that git older than 2.48 cannot open a repository with relative links."
+  for ((i = 1; i < ${#W_PATH[@]}; i++)); do
+    p="${W_PATH[i]}"
+    [ -e "$p" ] || p="$(translate "$p")" || p=""
+    if [ -n "$p" ] && [ -f "$p/.git" ]; then paths[${#paths[@]}]="$p"
+    else echo "skipped  ${W_PATH[i]}  (not found here)"; fi
+  done
+  [ ${#paths[@]} -gt 0 ] || { echo "No worktree to repair."; return 0; }
+  git worktree repair --relative-paths "${paths[@]}" || die "git worktree repair failed."
+  echo "Done: ${#paths[@]} worktree link(s) are relative. Git older than 2.48 cannot open this repository any more."
+}
+
 cmd_clean() {
   local yes=false named=false arg path reason out rc=0 pending=false
   local targets; targets=()
@@ -321,6 +357,7 @@ cmd_clean() {
       echo "would remove  $path  ($REASON)"; pending=true
     elif out="$(git worktree remove "$path" 2>&1)"; then
       echo "removed  $path"
+      sweep "$path" || { echo "left behind  $path  (git removed the worktree but not everything in the folder)"; rc=1; }
     else
       echo "failed  $path  ($out)"; rc=1
     fi
@@ -375,7 +412,7 @@ cmd_new() {
 
 case "${1:-}" in
   -h|--help|help) usage; exit 0 ;;
-  new|list|clean) CMD="$1"; shift ;;
+  new|list|clean|repair) CMD="$1"; shift ;;
   *) usage >&2; exit 1 ;;
 esac
 
