@@ -12,6 +12,9 @@
 # macOS (bash 3.2) and on Linux. It never runs `git worktree prune`: a worktree
 # made on the other side of a Windows/WSL folder looks missing from this one.
 
+# Starting a process is what costs in Git Bash: what runs once per worktree or
+# per path answers in REPLY or KEYS instead of through $( ).
+#
 # No `grep -q` at the end of a pipe: it leaves at the first match, the writer
 # dies of it, and pipefail reports the match as a failure.
 set -uo pipefail
@@ -21,6 +24,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 export GIT_OPTIONAL_LOCKS=0
 # Where the other side of a Windows/WSL machine mounts drive letters.
 MOUNT="${WT_MOUNT_ROOT:-/mnt}"
+
+UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+LOWER=abcdefghijklmnopqrstuvwxyz
+BS='\'
+CYGPATH=false
+command -v cygpath >/dev/null 2>&1 && CYGPATH=true
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./pr-lib.sh
@@ -37,28 +46,34 @@ supports_relative() {
 }
 
 # recorded <path> - git on Linux reads a drive-letter link as relative and
-# prints it under <common>/worktrees/<id>/; give back what the link says.
+# prints it under <common>/worktrees/<id>/; REPLY is what the link says.
 recorded() {
-  local p="$1"
-  case "$p" in
+  REPLY="$1"
+  case "$REPLY" in
     */worktrees/*/[A-Za-z]:*)
-      p="$(printf '%s' "$p" | tr '\\' '/' | sed -E 's#^.*/worktrees/[^/]+/([A-Za-z]:)#\1#')"
-      p="${p%/.git}" ;;
+      REPLY="$(printf '%s' "$REPLY" | tr '\\' '/' | sed -E 's#^.*/worktrees/[^/]+/([A-Za-z]:)#\1#')"
+      REPLY="${REPLY%/.git}" ;;
   esac
-  printf '%s' "$p"
 }
 
-lower() { printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z'; }
+# lower <text> - REPLY is the text with A-Z in lower case.
+lower() {
+  local i
+  REPLY="$1"
+  case "$REPLY" in *[$UPPER]*) ;; *) return 0 ;; esac
+  for ((i = 0; i < 26; i++)); do REPLY="${REPLY//${UPPER:i:1}/${LOWER:i:1}}"; done
+}
 
-# translate <path> - the same folder as the other side spells it, or fail.
+# translate <path> - REPLY is the same folder as the other side spells it, or fail.
 translate() {
-  local p="${1//\\//}" drive rest
+  local p="${1//\\//}" drive before
   case "$p" in [A-Za-z]:"$MOUNT"/[A-Za-z]/*) p="${p#??}" ;; esac
   case "$p" in
-    [A-Za-z]:/*) printf '%s/%s%s' "$MOUNT" "$(lower "${p:0:1}")" "${p:2}" ;;
+    [A-Za-z]:/*) lower "${p:0:1}"; REPLY="$MOUNT/$REPLY${p:2}" ;;
     "$MOUNT"/[A-Za-z]/*)
-      rest="${p#"$MOUNT"/}"
-      printf '%s:%s' "$(printf '%s' "${rest:0:1}" | LC_ALL=C tr 'a-z' 'A-Z')" "${rest:1}" ;;
+      p="${p#"$MOUNT"/}"; drive="${p:0:1}"; before="${LOWER%%"$drive"*}"
+      [ ${#before} -eq 26 ] || drive="${UPPER:${#before}:1}"
+      REPLY="$drive:${p:1}" ;;
     *) return 1 ;;
   esac
 }
@@ -69,7 +84,7 @@ load_worktrees() {
   local key value i=-1
   while read -r key value; do
     case "$key" in
-      worktree) i=$((i+1)); W_PATH[i]="$(recorded "$value")"; W_HEAD[i]=""; W_BRANCH[i]=""; W_LOCKED[i]="" ;;
+      worktree) i=$((i+1)); recorded "$value"; W_PATH[i]="$REPLY"; W_HEAD[i]=""; W_BRANCH[i]=""; W_LOCKED[i]="" ;;
       HEAD) W_HEAD[i]="$value" ;;
       branch) W_BRANCH[i]="${value#refs/heads/}" ;;
       locked) W_LOCKED[i]="locked${value:+: $value}" ;;
@@ -145,7 +160,7 @@ classify() {
   local path="${W_PATH[$1]}" head="${W_HEAD[$1]}" there gitdir changes count base
   CLASS=active; REASON=""
   if [ ! -e "$path" ]; then
-    there="$(translate "$path")" && [ -e "$there" ] && { CLASS=other-side; REASON="it is at $there here"; return; }
+    translate "$path" && there="$REPLY" && [ -e "$there" ] && { CLASS=other-side; REASON="it is at $there here"; return; }
     CLASS=missing; REASON="the folder is not here"; return
   fi
   # Without its own link, git -C would answer for the repository around it.
@@ -204,64 +219,126 @@ cmd_list() {
   ! $json || printf '\n]\n'
 }
 
-# pkey <path> - one spelling per folder, to compare paths written by Windows,
-# Git Bash, WSL and Linux.
-pkey() {
-  local p="${1//\\//}" mount="$MOUNT"
-  case "$p" in //wsl.localhost/*/*|//wsl\$/*/*) p="${p#//*/}"; p="/${p#*/}" ;; esac
-  case "$p" in /*) [ ! -d "$p" ] || p="$(cd "$p" && pwd -P)" ;; esac
-  if command -v cygpath >/dev/null 2>&1; then
-    p="$(cygpath -m "$p")"; mount="$(cygpath -m "$MOUNT")"
-    case "$p" in "$mount"/[A-Za-z]/*) p="$MOUNT${p#"$mount"}" ;; esac
+# pkeys <path>... - KEYS[n] is the one spelling of the n-th folder, to compare
+# paths written by Windows, Git Bash, WSL and Linux. However many there are, they
+# cost one process.
+pkeys() {
+  local p i=0 here="$PWD" out
+  KEYS=()
+  for p in "$@"; do
+    p="${p//\\//}"
+    case "$p" in //wsl.localhost/*/*|//wsl\$/*/*) p="${p#//*/}"; p="/${p#*/}" ;; esac
+    # The physical path, by going there and back: `$(pwd -P)` would fork.
+    case "$p" in
+      /*)
+        if [ -d "$p" ] && cd "$p" 2>/dev/null; then
+          cd -P . && p="$PWD"
+          cd "$here" || die "cannot return to $here"
+        fi ;;
+    esac
+    KEYS[${#KEYS[@]}]="$p"
+  done
+  if $CYGPATH; then
+    out="$(IFS=$'\n'; cygpath -m -f - <<< "${KEYS[*]}")" || die "cygpath failed."
+    while IFS= read -r p; do KEYS[i]="$p"; i=$((i+1)); done <<< "$out"
+    # A key that is missing or out of place would hide a folder that is in use.
+    [ "$i" -eq $# ] || die "cygpath answered for $i of $# paths."
   fi
-  case "$p" in [A-Za-z]:/*) p="$(translate "$p")" ;; esac
-  p="${p%/}"
-  # Drive mounts ignore case.
-  case "$p" in "$MOUNT"/[A-Za-z]|"$MOUNT"/[A-Za-z]/*) p="$(lower "$p")" ;; esac
-  printf '%s' "$p"
+  for ((i = 0; i < ${#KEYS[@]}; i++)); do
+    p="${KEYS[i]}"
+    if $CYGPATH; then
+      case "$p" in "$CYG_MOUNT"/[A-Za-z]/*) p="$MOUNT${p#"$CYG_MOUNT"}" ;; esac
+    fi
+    case "$p" in [A-Za-z]:/*) translate "$p"; p="$REPLY" ;; esac
+    p="${p%/}"
+    # Drive mounts ignore case.
+    case "$p" in "$MOUNT"/[A-Za-z]|"$MOUNT"/[A-Za-z]/*) lower "$p"; p="$REPLY" ;; esac
+    KEYS[i]="$p"
+  done
+}
+
+# load_keys - W_KEY for each loaded worktree, HERE_KEY for the current directory.
+load_keys() {
+  pkeys "${W_PATH[@]}" "$PWD"
+  W_KEY=("${KEYS[@]}")
+  HERE_KEY="${KEYS[${#W_PATH[@]}]}"
 }
 
 # inside <key> <folder key> - the folder itself or anything under it.
 inside() { case "$1/" in "$2"/*) return 0 ;; *) return 1 ;; esac; }
 
+# read_record <file> - R_UPDATED and R_CWD of a handoff record; R_CWD is as
+# written, escapes and all, behind an x. Either is empty when it cannot be read.
+read_record() {
+  local LC_ALL=C line="" text="" re
+  while IFS= read -r line || [ -n "$line" ]; do text="$text${line//$'\r'/}"; done 2>/dev/null < "$1"
+  R_UPDATED=""; R_CWD=""
+  re='.*"updated"[[:space:]]*:[[:space:]]*([0-9]+).*'
+  [[ $text =~ $re ]] && R_UPDATED="${BASH_REMATCH[1]}"
+  re='.*"cwd"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*'
+  [[ $text =~ $re ]] && R_CWD="x${BASH_REMATCH[1]}"
+}
+
+# unescape <JSON string> - REPLY without the backslash of each escape.
+unescape() {
+  local s="$1"
+  REPLY=""
+  while [[ $s == *"$BS"* ]]; do
+    REPLY="$REPLY${s%%"$BS"*}"; s="${s#*"$BS"}"
+    REPLY="$REPLY${s:0:1}"; s="${s:1}"
+  done
+  REPLY="$REPLY$s"
+}
+
 # session_reason <folder key> - a session worked there in the last 24 hours, by
 # the records the handoff hook leaves (docs/adr/0011). Fails when none did.
 session_reason() {
-  local f text updated cwd now
-  now="$(date +%s)"
+  local f key now="" cwds
+  cwds=()
+  [ -d "$COMMON/agent-team/handoff" ] || return 1
   while IFS= read -r f; do
     # The session that did the work is the one that cleans up after it.
-    [ "${f##*/}" != "${CLAUDE_CODE_SESSION_ID:-}.json" ] || continue
-    text="$(tr -d '\r\n' < "$f" 2>/dev/null)"
-    updated="$(printf '%s' "$text" | sed -nE 's/.*"updated"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p')"
-    [ -z "$updated" ] || [ $((now - updated)) -lt 86400 ] || continue
-    cwd="$(printf '%s' "$text" | sed -nE 's/.*"cwd"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/x\1/p')"
+    case "${f##*/}" in
+      "${CLAUDE_CODE_SESSION_ID:-}.json"|"${ANTIGRAVITY_CONVERSATION_ID:-}.json") continue ;;
+    esac
+    read_record "$f"
+    [ -n "$now" ] || now="$(date +%s)"
+    [ -z "$R_UPDATED" ] || [ $((now - R_UPDATED)) -lt 86400 ] || continue
     # \u escapes are not decoded here, so such a path cannot be ruled out. An
     # escaped backslash before a u (D:\\uat) is not one.
-    case "$updated:$(printf '%s' "$cwd" | sed 's/\\\\//g')" in
+    case "$R_UPDATED:${R_CWD//"$BS$BS"/}" in
       :*|*:|*'\u'[0-9a-fA-F]*) printf 'a recent session record cannot be read: %s' "$f"; return 0 ;;
     esac
-    cwd="$(printf '%s' "${cwd#x}" | sed 's/\\\(.\)/\1/g')"
-    [ -n "$cwd" ] || continue
-    inside "$(pkey "$cwd")" "$1" && { printf 'a session used it in the last 24 hours'; return 0; }
+    unescape "${R_CWD#x}"
+    [ -z "$REPLY" ] || cwds[${#cwds[@]}]="$REPLY"
   done < <(find "$COMMON/agent-team/handoff" -name '*.json' -mtime -2 2>/dev/null)
+  [ ${#cwds[@]} -gt 0 ] || return 1
+  pkeys "${cwds[@]}"
+  for key in "${KEYS[@]}"; do
+    inside "$key" "$1" && { printf 'a session used it in the last 24 hours'; return 0; }
+  done
   return 1
 }
 
-# ignored_reason <path> - `git worktree remove` deletes ignored files without a
-# word; name the first one that exists nowhere else. Fails when there is none.
+# ignored_reason <path> <its key> - `git worktree remove` deletes ignored files
+# without a word; name the first one that exists nowhere else. Fails when there is none.
 ignored_reason() {
   local path="$1" all f
   all="$(git -C "$path" -c core.quotePath=false ls-files --others --ignored --exclude-standard 2>/dev/null)" \
     || { printf 'cannot list its ignored files'; return 0; }
   while IFS= read -r f; do
-    case "$(lower "$f")" in
+    lower "$f"
+    case "$REPLY" in
       "") continue ;;
       \"*) printf 'an ignored file with an unusual name: %s' "$f" ;;
       */) printf 'another repository is inside it: %s' "$f" ;;
       *.db|*.sqlite|*.sqlite[!/]*) printf 'ignored database: %s' "$f" ;;
       # A link from the main checkout into this folder is not a second copy.
-      *) [ ! -L "$MAIN/$f" ] && ! inside "$(pkey "$(dirname "$MAIN/$f")")" "$(pkey "$path")" && cmp -s "$path/$f" "$MAIN/$f" && continue
+      *) case "$f" in
+           */*) pkeys "$MAIN/${f%/*}"; REPLY="${KEYS[0]}" ;;
+           *) REPLY="${W_KEY[0]}" ;;
+         esac
+         [ ! -L "$MAIN/$f" ] && ! inside "$REPLY" "$2" && cmp -s "$path/$f" "$MAIN/$f" && continue
          printf 'ignored %s differs from the main checkout or is not there' "$f" ;;
     esac
     return 0
@@ -302,14 +379,15 @@ loose_reason() {
 keep_reason() {
   local path="${W_PATH[$1]}" me j gitdir state flags
   [ "$1" -ne 0 ] || { printf 'the main checkout'; return; }
-  me="$(pkey "$path")"
-  inside "$(pkey "$(pwd -P)")" "$me" && { printf 'it holds the current directory'; return; }
+  me="${W_KEY[$1]}"
+  inside "$HERE_KEY" "$me" && { printf 'it holds the current directory'; return; }
   [ -z "${W_LOCKED[$1]}" ] || { printf '%s' "${W_LOCKED[$1]}"; return; }
   for ((j = 0; j < ${#W_PATH[@]}; j++)); do
-    [ "$j" -eq "$1" ] || ! inside "$(pkey "${W_PATH[j]}")" "$me" \
+    [ "$j" -eq "$1" ] || ! inside "${W_KEY[j]}" "$me" \
       || { printf 'it contains another worktree: %s' "${W_PATH[j]}"; return; }
   done
-  gitdir="$(cd "$path" && cd "$(git rev-parse --git-dir)" && pwd)" || { printf 'cannot read its git directory'; return; }
+  gitdir="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)" && [ -d "$gitdir" ] \
+    || { printf 'cannot read its git directory'; return; }
   for state in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG sequencer; do
     [ ! -e "$gitdir/$state" ] || { printf 'in the middle of an operation (%s, such as a rebase or bisect)' "$state"; return; }
   done
@@ -317,18 +395,31 @@ keep_reason() {
   flags="$(git -C "$path" ls-files -v 2>/dev/null)" || { printf 'cannot read its index'; return; }
   ! printf '%s\n' "$flags" | LC_ALL=C grep -E '^([a-z]|S) ' >/dev/null \
     || { printf 'it has assume-unchanged or skip-worktree files'; return; }
-  submodule_reason "$path" || loose_reason "$1" || ignored_reason "$path" || session_reason "$me" || true
+  submodule_reason "$path" || loose_reason "$1" || ignored_reason "$path" "$me" || session_reason "$me" || true
 }
 
 # find_worktree <path> - sets FOUND to its index, by either side's spelling.
+# Needs load_keys.
 find_worktree() {
-  local want there i
-  want="$(pkey "$1")"
+  local i there
+  there=()
   for ((i = 0; i < ${#W_PATH[@]}; i++)); do
-    there="$(translate "${W_PATH[i]}")" || there="${W_PATH[i]}"
-    if [ "$(pkey "${W_PATH[i]}")" = "$want" ] || [ "$(pkey "$there")" = "$want" ]; then
+    translate "${W_PATH[i]}" || REPLY="${W_PATH[i]}"
+    there[i]="$REPLY"
+  done
+  pkeys "$1" "${there[@]}"
+  for ((i = 0; i < ${#W_PATH[@]}; i++)); do
+    if [ "${W_KEY[i]}" = "${KEYS[0]}" ] || [ "${KEYS[i+1]}" = "${KEYS[0]}" ]; then
       FOUND=$i; return 0
     fi
+  done
+  return 1
+}
+
+# index_of <listed path> - sets FOUND to its index in the list as last read.
+index_of() {
+  for ((FOUND = 0; FOUND < ${#W_PATH[@]}; FOUND++)); do
+    [ "${W_PATH[FOUND]}" != "$1" ] || return 0
   done
   return 1
 }
@@ -350,7 +441,9 @@ cmd_repair() {
     || die "this git cannot make links relative (needs 2.48+). Note that git older than 2.48 cannot open a repository with relative links."
   for ((i = 1; i < ${#W_PATH[@]}; i++)); do
     p="${W_PATH[i]}"
-    [ -e "$p" ] || p="$(translate "$p")" || p=""
+    if [ ! -e "$p" ]; then
+      if translate "$p"; then p="$REPLY"; else p=""; fi
+    fi
     if [ -n "$p" ] && [ -f "$p/.git" ]; then paths[${#paths[@]}]="$p"
     else echo "skipped  ${W_PATH[i]}  (not found here)"; fi
   done
@@ -362,6 +455,7 @@ cmd_repair() {
 cmd_clean() {
   local yes=false named=false arg path reason out rc=0 pending=false
   local targets; targets=()
+  load_keys
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=true ;;
@@ -376,15 +470,17 @@ cmd_clean() {
   $named || for ((FOUND = 1; FOUND < ${#W_PATH[@]}; FOUND++)); do targets[${#targets[@]}]="${W_PATH[FOUND]}"; done
   set_bases
   for path in ${targets[@]+"${targets[@]}"}; do
-    # Read again for each one: sessions keep working while this runs.
-    load_worktrees
-    find_worktree "$path" || continue
+    # Sessions keep working while this runs, so before a removal the list is read
+    # again. A preview removes nothing and reads it once.
+    if $yes; then load_worktrees; load_keys; fi
+    index_of "$path" || continue
     reason=""
     if [ "$FOUND" -ne 0 ]; then
       classify "$FOUND"
       [ "$CLASS" = finished ] || reason="$CLASS: $REASON"
     fi
-    [ -n "$reason" ] || reason="$(keep_reason "$FOUND")"
+    # A check that dies says nothing, which must not read as "nothing to keep".
+    [ -n "$reason" ] || reason="$(keep_reason "$FOUND")" || reason="cannot check it"
     if [ -n "$reason" ]; then
       echo "keep  $path  ($reason)"
       ! $named || rc=1
@@ -456,6 +552,8 @@ esac
 
 TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not inside a git work tree."
 COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+# Where Git Bash has the drive mounts, as cygpath spells it.
+if $CYGPATH; then CYG_MOUNT="$(cygpath -m "$MOUNT")" || die "cygpath failed."; fi
 load_worktrees
 MAIN="${W_PATH[0]}"
 
