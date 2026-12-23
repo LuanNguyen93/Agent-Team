@@ -97,9 +97,9 @@ sign-off after the PRD.
 `/ship` is user-invocable only — Claude will not decide on its own that the code
 looks ready to commit.
 
-## The eleven agents
+## The twelve agents
 
-`analyst` · `pm` · `architect` · `ux-designer` · `planner` · `implementer` ·
+`router` · `analyst` · `pm` · `architect` · `ux-designer` · `planner` · `implementer` ·
 `backend-implementer` · `frontend-implementer` · `reviewer` · `qa-verifier` ·
 `debugger`
 
@@ -116,7 +116,7 @@ See [`docs/AGENTS.md`](docs/AGENTS.md) and [`docs/FLOW.md`](docs/FLOW.md).
 ## The twenty-nine skills
 
 Doctrine lives in skills so it is defined once rather than duplicated across
-eleven system prompts.
+twelve system prompts.
 
 `workflow-router` · `brainstorm-grilling` · `artifact-templates` ·
 `tdd-discipline` · `typescript-discipline` · `quality-gates` · `debug-rca` · `design-intelligence` ·
@@ -142,7 +142,7 @@ mechanical part:
 | `new <branch> [--base <ref>]` | Create a worktree in `.claude/worktrees` on a new branch from the latest integration branch |
 | `list` | Show the repository's worktrees |
 | `clean <path> --yes` | Remove a worktree; run it from outside that worktree |
-| `repair` | Restore worktree links broken between Windows and WSL |
+| `repair` | Convert existing worktree links to relative paths, which hold on both Windows and WSL |
 
 Where Windows and WSL share a folder, never run `git worktree prune`: each side
 records paths in its own form. With git 2.48 or newer, run
