@@ -353,3 +353,107 @@ fn only_checks_count_and_interrupts_and_other_contexts_do_not() {
     assert!(e.run(POST, &passed("grep -q x file")).silent());
     assert!(e.run(POST, &passed("npm test")).silent());
 }
+
+fn said(cmd: &str, stdout: &str) -> Value {
+    let mut p = passed(cmd);
+    p["tool_response"] = json!({"stdout": stdout, "stderr": ""});
+    p
+}
+
+fn after_three_failures(cmd: &str) -> Env {
+    let e = Env::new();
+    for _ in 0..3 {
+        e.run(FAIL, &failed(cmd, "boom"));
+    }
+    e
+}
+
+#[test]
+fn a_check_whose_result_is_unknown_neither_passes_nor_clears_the_streak() {
+    let e = after_three_failures("cargo test");
+    let mut background = passed("cargo test");
+    background["tool_input"]["run_in_background"] = json!(true);
+    let mut other_tool = passed("cargo test");
+    other_tool["tool_name"] = json!("Monitor");
+    for p in [
+        background,
+        other_tool,
+        said("cargo test; echo done", "test result: FAILED\ndone"),
+        said("cargo test | tail -1", ""),
+        said("cargo test | tail -1", "2 failed, 3 passed"),
+    ] {
+        assert!(e.run(POST, &p).silent(), "{p}");
+    }
+    let ctx = e
+        .run(
+            POST,
+            &said("cargo test; echo done", "3 passed; 0 failed\ndone"),
+        )
+        .context(POST);
+    assert!(ctx.contains("failures in a row"));
+}
+
+#[test]
+fn a_check_only_mentioned_in_a_command_is_not_a_run() {
+    for cmd in [
+        "grep -rn 'npm test' docs",
+        "git add tests/run-tests.sh",
+        "echo npm test",
+        "cat > x.sh <<'EOF'\nnpm test\nEOF",
+    ] {
+        let e = after_three_failures(cmd);
+        for run in ["npm test", cmd, "bash tests/run-tests.sh"] {
+            assert!(e.run(POST, &passed(run)).silent(), "{cmd} / {run}");
+        }
+    }
+}
+
+#[test]
+fn a_chain_is_named_after_its_last_check() {
+    let e = after_three_failures("cargo build && cargo test");
+    assert!(e.run(POST, &passed("cargo build")).silent());
+    let ctx = e
+        .run(POST, &passed("CI=1 timeout 60 cargo test"))
+        .context(POST);
+    assert!(ctx.contains("`cargo test` passes after 3"), "{ctx}");
+}
+
+#[test]
+fn the_suggested_command_names_the_vault_recall_reads() {
+    let e = after_three_failures("npx vitest run");
+    let ctx = e.run(POST, &passed("npx vitest run")).context(POST);
+    let vault = format!(
+        "--vault \"{}/docs/brain\"",
+        e.proj.to_string_lossy().replace('\\', "/")
+    );
+    assert!(ctx.contains(&vault), "{ctx}");
+}
+
+#[test]
+fn a_huge_prompt_and_a_big_vault_stay_well_inside_the_timeout() {
+    let e = Env::new();
+    let vault = e.proj.join("docs/brain");
+    for i in 0..300 {
+        put(
+            &vault,
+            &Note {
+                id: &format!("lesson-{i}"),
+                title: "Payment Webhook Retry",
+                essence: "x",
+                extra: "",
+            },
+        );
+    }
+    let p = prompt(&"payment webhook retry ".repeat(50_000));
+    let start = std::time::Instant::now();
+    assert!(!e.run(PROMPT, &p).silent());
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
+
+#[test]
+fn the_end_of_long_text_is_read_too() {
+    let e = Env::new();
+    put(&e.proj.join("docs/brain"), &repair());
+    let p = prompt(&format!("{} SchemaRepair initdb", "filler ".repeat(30_000)));
+    assert!(!e.run(PROMPT, &p).silent());
+}

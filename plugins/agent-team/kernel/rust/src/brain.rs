@@ -5,7 +5,7 @@
 //! lesson costs more than a missed one, so the thresholds favour silence.
 
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -72,68 +72,102 @@ pub struct Note {
 
 pub struct Query {
     flat: String,
-    /// In order: each word lowercased, and the parts of its spelling.
-    words: Vec<(String, Vec<String>)>,
+    /// Where each word, and each part of a compound word, appears.
+    at: HashMap<String, Vec<usize>>,
+    len: usize,
 }
 
 /// Topic words count together only this close to each other. A dispatch brief
 /// runs to a thousand words and mentions most of a project somewhere.
 const NEARBY: usize = 40;
 const LONG_TEXT: usize = 150;
+/// Words read from each end of the text: a request opens with its subject and
+/// a failure ends with its cause. Bounds the work on a pasted log.
+const END_WORDS: usize = 2000;
 
 impl Query {
     pub fn new(text: &str) -> Self {
+        let words: Vec<&str> = split(text).collect();
+        let tail = words.len().saturating_sub(END_WORDS).max(END_WORDS);
+        let mut at: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, word) in words.iter().enumerate() {
+            if i >= END_WORDS && i < tail {
+                continue;
+            }
+            let whole = word.to_lowercase();
+            for part in humps(word).into_iter().filter(|p| *p != whole) {
+                at.entry(part).or_default().push(i);
+            }
+            at.entry(whole).or_default().push(i);
+        }
         Query {
             flat: flatten(text),
-            words: split(text).map(|w| (w.to_lowercase(), humps(w))).collect(),
+            at,
+            len: words.len(),
         }
     }
 
     /// The weight that must match in one place. Long text has more places to
     /// match by chance, so it needs more.
     pub fn needed(&self) -> usize {
-        if self.words.len() < LONG_TEXT {
+        if self.len < LONG_TEXT {
             2
         } else {
             3
         }
     }
 
-    /// `SchemaRepair` is also named by "schema repair", and `schema` by
-    /// "SchemaRepair".
-    fn names(&self, at: usize, topic: &Topic) -> bool {
-        let (word, parts) = &self.words[at];
-        *word == topic.word
-            || parts.contains(&topic.word)
-            || (topic.parts.len() > 1
-                && self.words[at..].len() >= topic.parts.len()
-                && self.words[at..]
+    fn places(&self, word: &str) -> &[usize] {
+        self.at.get(word).map_or(&[], Vec::as_slice)
+    }
+
+    /// Where a topic is named: `SchemaRepair` also by "schema repair", and
+    /// `schema` also by "SchemaRepair".
+    fn named(&self, topic: &Topic) -> Vec<usize> {
+        let mut places = self.places(&topic.word).to_vec();
+        if topic.parts.len() > 1 {
+            let spelled_out = self.places(&topic.parts[0]).iter().filter(|&&start| {
+                topic
+                    .parts
                     .iter()
-                    .map(|w| &w.0)
-                    .zip(&topic.parts)
-                    .all(|(a, b)| a == b))
+                    .enumerate()
+                    .all(|(k, part)| self.places(part).binary_search(&(start + k)).is_ok())
+            });
+            places.extend(spelled_out);
+        }
+        places
     }
 
     /// The most topic weight, and topics, found within `NEARBY` words.
     fn nearby(&self, topics: &[Topic]) -> (usize, usize) {
-        let hits: Vec<(usize, usize)> = (0..self.words.len())
-            .flat_map(|at| (0..topics.len()).map(move |t| (at, t)))
-            .filter(|&(at, t)| self.names(at, &topics[t]))
+        let mut hits: Vec<(usize, usize)> = topics
+            .iter()
+            .enumerate()
+            .flat_map(|(t, topic)| self.named(topic).into_iter().map(move |at| (at, t)))
             .collect();
-        (0..hits.len())
-            .map(|i| {
-                let window: HashSet<usize> = hits[i..]
-                    .iter()
-                    .take_while(|(at, _)| at - hits[i].0 < NEARBY)
-                    .map(|&(_, t)| t)
-                    .collect();
-                (
-                    window.iter().map(|&t| topics[t].weight()).sum(),
-                    window.len(),
-                )
-            })
-            .max()
-            .unwrap_or_default()
+        hits.sort_unstable();
+        // Slide over the hits, counting each topic in the window once.
+        let mut inside = vec![0usize; topics.len()];
+        let (mut weight, mut distinct, mut first) = (0, 0, 0);
+        let mut best = (0, 0);
+        for &(at, t) in &hits {
+            while at - hits[first].0 >= NEARBY {
+                let gone = hits[first].1;
+                inside[gone] -= 1;
+                if inside[gone] == 0 {
+                    weight -= topics[gone].weight();
+                    distinct -= 1;
+                }
+                first += 1;
+            }
+            inside[t] += 1;
+            if inside[t] == 1 {
+                weight += topics[t].weight();
+                distinct += 1;
+            }
+            best = best.max((weight, distinct));
+        }
+        best
     }
 
     fn score(&self, note: &Note, needed: usize) -> Option<usize> {

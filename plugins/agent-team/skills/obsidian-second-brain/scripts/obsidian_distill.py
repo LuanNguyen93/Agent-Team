@@ -29,20 +29,32 @@ POINTER = "agent-team-brain"
 # spread. Refusing is cheap: the note only has to be reworded.
 SECRETS = (
     ("access token", r"\b(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sk-(?:ant-|proj-)?)[A-Za-z0-9_-]{16,}"),
+    ("payment key", r"\b[srp]k_(?:live|test)_\w{10,}"),
+    ("Google API key", r"\bAIza[\w-]{30,}"),
     ("AWS access key", r"\bAKIA[0-9A-Z]{16}\b"),
+    ("signed token", r"\beyJ[\w-]{8,}\.[\w-]{8,}"),
+    ("bearer token", r"(?i)\bbearer\s+(?=[^\s]*\d)[\w.~+/-]{16,}"),
     ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    ("password in a URL", r"\w://[^\s:/@]+:[^\s:/@<>${}]+@"),
+    ("password in a URL", r"\w://[^\s:/@]*:[^\s:/@<>${}]+@"),
     (
         "credential value",
-        r"(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)[\"']?\s*[=:]\s*[\"']?"
+        r"(?i)(?:password|passwd|pwd|secret|token|credential|api[_-]?key|access[_-]?key)[\w-]*"
+        r"[\"']?\s*[=:]\s*[\"']?"
+        # Code that reads or computes a value is not the value.
+        r"(?!(?:process|os|env|config|settings|self|this)\.)(?![\w.]*\()"
         r"(?=[^\s\"']*\d)(?=[^\s\"']*[a-z])[^\s\"'<>${}()]{8,}",
     ),
 )
 # Checked before a note leaves its project.
 PERSONAL = (
-    ("email address", r"(?<![\w.])(?!git@)[\w.+-]+@[\w-]+\.[\w.]+"),
-    ("phone number", r"(?<![\w.-])(?:\+\d{1,3}|0)(?:[ .-]?\d){9}(?![\w-])"),
+    ("email address", r"(?<![\w.])(?!git@)[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}\b"),
+    ("phone number", r"(?<![\w.,-])(?:\+84|0(?!\.\d{4}))(?:[ .-]?\d){9}(?![\w-])"),
+    ("phone number", r"(?<!\w)\+\d{1,3}(?:[ .()-]{0,2}\d){8,12}(?!\w)"),
+    ("phone number", r"(?<![\w.,-])\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])"),
 )
+# A note name. `[[ -f x ]]` and `[[:space:]]` are shell, not links.
+LINK = r"\[\[(?!00-MOC\]\])([A-Za-z0-9][\w ./-]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]"
+CODE = r"(```.*?(?:```|\Z)|`[^`\n]*`)"
 
 
 def refuse(text: str, patterns: Sequence[Tuple[str, str]]) -> None:
@@ -177,7 +189,9 @@ def distill_note(
     if (ntype == "lesson" or outcome) and outcome not in VALID_OUTCOMES:
         raise ValueError(f"Invalid outcome {outcome!r}; expected one of {VALID_OUTCOMES}")
     signals, paths, tried = _clean(signals), _clean(paths), _clean(tried)
-    refuse("\n".join([title, summary, details, verified_by, reuse_when, *signals, *paths, *tried]), SECRETS)
+    title, verified_by = " ".join(title.split()), " ".join(verified_by.split())
+    given = [title, domain, summary, details, verified_by, reuse_when]
+    refuse("\n".join([*given, *signals, *paths, *tried, *(links or []), *(tags or [])]), SECRETS)
 
     os.makedirs(vault_dir, exist_ok=True)
     note_id = f"{ntype}-{slugify(title)}"
@@ -197,6 +211,13 @@ def distill_note(
     if os.path.isfile(note_path):
         with open(note_path, "r", encoding="utf-8") as fh:
             existing = fh.read()
+        if re.search(r"^status:\s*approved", existing.partition("\n---\n")[0], re.M):
+            raise ValueError(f"{note_id} is approved: change it in its own project and promote it again")
+        # The essence is the line recall shows, so a correction has to reach it.
+        essence = "".join(f"> {line}\n" for line in summary.strip().splitlines())
+        existing = re.sub(
+            r"^> \[!abstract\].*\n(?:>.*\n)*", lambda _: f"> [!abstract] Essence\n{essence}", existing, count=1, flags=re.M
+        )
         existing = re.sub(r"^updated:\s*.*$", f"updated: {today}", existing, flags=re.M)
         existing = re.sub(
             r"^verified_by:\s*.*$",
@@ -273,10 +294,11 @@ def promote_note(vault_dir: str, note_id: str, shared_dir: str, approved_by: str
 
     head = re.sub(r"^paths:\n(?:  - .*\n?)+", "", head + "\n", flags=re.M).rstrip("\n")
     head = re.sub(r"^(?:status|approved_by|approved_on|origin):.*\n?", "", head, flags=re.M).rstrip("\n")
-    body = re.sub(r"^- (?:Related: )?\[\[(?!00-MOC\]\]).*\]\]\s*\n", "", body, flags=re.M)
-    body = re.sub(
-        r"\[\[(?!00-MOC\]\])([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]", lambda m: m.group(2) or m.group(1), body
-    )
+    chunks = re.split(CODE, body, flags=re.S)
+    for i in range(0, len(chunks), 2):
+        prose = re.sub(rf"^- (?:Related: )?{LINK}\s*\n", "", chunks[i], flags=re.M)
+        chunks[i] = re.sub(LINK, lambda m: m.group(2) or m.group(1), prose)
+    body = "".join(chunks)
     refuse(head + body, SECRETS + PERSONAL)
 
     target = os.path.join(shared_dir, f"{note_id}.md")

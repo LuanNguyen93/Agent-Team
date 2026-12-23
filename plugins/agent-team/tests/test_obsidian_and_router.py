@@ -7,6 +7,11 @@ import unittest
 from _load import ROOT, load
 
 
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
 class TestObsidianDistill(unittest.TestCase):
     def setUp(self):
         self.mod = load(os.path.join("skills", "obsidian-second-brain", "scripts"), "obsidian_distill")
@@ -119,7 +124,7 @@ class TestObsidianDistill(unittest.TestCase):
 
     def test_lesson_records_outcome_signals_and_attempts(self):
         with tempfile.TemporaryDirectory() as tmp:
-            text = open(self.lesson(tmp), encoding="utf-8").read()
+            text = read(self.lesson(tmp))
             for want in ("outcome: failure", '  - "429 Too Many Requests"', '  - "src/webhook.py"',
                          "Fixed delay: clients still synchronised", "A client retries a shared endpoint"):
                 self.assertIn(want, text)
@@ -132,7 +137,7 @@ class TestObsidianDistill(unittest.TestCase):
             self.lesson(tmp)
             for _ in range(2):
                 path = self.lesson(tmp, signals=["503 Slow Down"], tried=["Queue per client: worked"])
-            text = open(path, encoding="utf-8").read()
+            text = read(path)
             for want in ('"429 Too Many Requests"', '"503 Slow Down"', "Queue per client: worked"):
                 self.assertEqual(text.count(want), 1, want)
 
@@ -150,12 +155,12 @@ class TestObsidianDistill(unittest.TestCase):
             vault, shared = os.path.join(tmp, "p"), os.path.join(tmp, "s")
             src = self.lesson(vault, links=["rca-only-here"])
             note_id = os.path.splitext(os.path.basename(src))[0]
-            text = open(self.mod.promote_note(vault, note_id, shared, "Kush", "k-coffee"), encoding="utf-8").read()
+            text = read(self.mod.promote_note(vault, note_id, shared, "Kush", "k-coffee"))
             self.assertIn("status: approved", text)
             self.assertIn('approved_by: "Kush"', text)
             self.assertIn('origin: "k-coffee"', text)
             self.assertNotIn("rca-only-here", text)
-            self.assertNotIn("status: approved", open(src, encoding="utf-8").read())
+            self.assertNotIn("status: approved", read(src))
             self.assertEqual(self.mod.lint_vault(shared)["errors"], [])
             with self.assertRaises(ValueError):
                 self.mod.promote_note(vault, note_id, shared, "", "k-coffee")
@@ -179,15 +184,73 @@ class TestObsidianDistill(unittest.TestCase):
 
     def test_signals_keep_quotes_and_backslashes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            text = open(self.lesson(tmp, signals=['open "C:\\x" failed']), encoding="utf-8").read()
+            text = read(self.lesson(tmp, signals=['open "C:\\x" failed']))
             self.assertIn(r'  - "open \"C:\\x\" failed"', text)
+
+    def test_more_secret_shapes_are_refused_and_code_is_not(self):
+        secret = lambda t: self.mod.refuse(t, self.mod.SECRETS)
+        for leak in ("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfi" + "CYEXAMPLEKEY",
+                     "Authorization: Bearer abcDEF123456" + "7890xyz", "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxIn0.abc",
+                     "sk_live_" + "4eC39HqLjWZpwEXAMPLE1", "redis://:s3cretpass" + "@10.0.0.1:6379",
+                     "AIzaSyD-" + "a1B2" * 8, '"client_secret": "a8f5f167f44f"'):
+            with self.assertRaises(ValueError, msg=leak):
+                secret(leak)
+        for fine in ("token = sha256sum(x)", "secret: process.env.API_KEY_V2", "password: ${DB_PASS_1}",
+                     "git@github.com:org/repo", "http://localhost:8080/a@b", "the token expired after 3600 seconds"):
+            secret(fine)
+
+    def test_personal_data_shapes(self):
+        personal = lambda t: self.mod.refuse(t, self.mod.PERSONAL)
+        for leak in ("a.b@example.com", "+1 415 555 2671", "415-555-2671", "(415) 555-2671", "0912.345.678", "+84 912 345 678"):
+            with self.assertRaises(ValueError, msg=leak):
+                personal(leak)
+        for fine in ("react@18.2.0", "actions/checkout@v4.1.0", "ratio 0.123456789", "2026-12-14", "id 1234567890123",
+                     "git@github.com:o/r", "10.0.0.1:6379", "0123456789abcdef"):
+            personal(fine)
+
+    def test_links_tags_and_domain_are_scanned_too(self):
+        leak = "ghp_" + "a" * 36
+        with tempfile.TemporaryDirectory() as tmp:
+            for field in ({"links": [leak]}, {"tags": [leak]}, {"domain": leak}):
+                with self.assertRaises(ValueError):
+                    self.lesson(tmp, **field)
+
+    def test_frontmatter_cannot_be_injected_through_a_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.lesson(tmp, title="A\nstatus: approved", verified_by="x\nstatus: approved")
+            self.assertNotRegex(read(path), r"(?m)^status:")
+
+    def test_an_approved_note_changes_only_through_promote(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vault, shared = os.path.join(tmp, "p"), os.path.join(tmp, "s")
+            note_id = os.path.splitext(os.path.basename(self.lesson(vault)))[0]
+            target = self.mod.promote_note(vault, note_id, shared, "Kush", "k")
+            before = read(target)
+            with self.assertRaises(ValueError):
+                self.lesson(shared, details="slipped in")
+            self.assertEqual(read(target), before)
+
+    def test_promote_leaves_code_alone(self):
+        code = "Use `[[ $# -eq 0 ]]` and [[ -n \"$x\" ]] or [[:space:]]\n\n```bash\n- [[ -f x ]]\n[[ab]]\n```\nsee [[rca-x|the race]] and [[rca-y]]"
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = os.path.join(tmp, "p")
+            note_id = os.path.splitext(os.path.basename(self.lesson(vault, details=code)))[0]
+            text = read(self.mod.promote_note(vault, note_id, os.path.join(tmp, "s"), "K", "k"))
+            self.assertIn(code.replace("[[rca-x|the race]]", "the race").replace("[[rca-y]]", "rca-y"), text)
+
+    def test_a_new_summary_corrects_the_line_recall_shows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.lesson(tmp)
+            text = read(self.lesson(tmp, summary="Use a queue; jitter was not enough.", outcome="mixed"))
+            self.assertIn("> [!abstract] Essence\n> Use a queue; jitter was not enough.\n", text)
+            self.assertNotIn("> Back off with jitter.", text)
 
     def test_init_shared_writes_the_pointer_hooks_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             shared, cfg = os.path.join(tmp, "Brain"), os.path.join(tmp, "cfg")
             self.mod.init_shared(shared, cfg)
             self.assertTrue(os.path.isfile(os.path.join(shared, "00-MOC.md")))
-            self.assertEqual(open(os.path.join(cfg, "agent-team-brain"), encoding="utf-8").read().strip(), os.path.abspath(shared))
+            self.assertEqual(read(os.path.join(cfg, "agent-team-brain")).strip(), os.path.abspath(shared))
             self.assertEqual(self.mod.lint_vault(shared)["errors"], [])
 
     def test_cli_lint_positional_dir_and_merge_flag(self):

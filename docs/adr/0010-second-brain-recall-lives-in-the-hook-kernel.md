@@ -43,6 +43,12 @@ The three unrelated notes were never recalled. A lesson was asked for 9 times.
 - One relevant note is a small sample. Precision on a large vault is unmeasured.
 - Lexical matching misses a paraphrase, and a prompt in another language matches
   only through identifiers.
+- Approval is a name passed to `--promote`. The tool cannot tell a person from an
+  agent, so it rests on agents following the skill, and on the user reviewing
+  the shared repository's history.
+- The secret and personal-data patterns catch common shapes, not every one.
+- `OBSIDIAN_VAULT_PATH` now names the shared vault, so unapproved notes in an
+  existing personal vault are not recalled from it.
 - An abandoned approach has no mechanical signal. Recording one relies on the
   `debugger` agent and the skill.
 - Every machine needs its own clone of the shared vault. Hooks never use the

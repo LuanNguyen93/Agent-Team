@@ -169,7 +169,7 @@ earn.
 | `AGENT_TEAM_AUDIT_TTL_HOURS=<n>` | How long a cached audit pass stays valid (default 24) |
 | `AGENT_TEAM_SKIP_CONTEXT_GUARD=1` | Disable the context-size, delegation, tier and subagent guards |
 | `AGENT_TEAM_SKIP_BRAIN=1` | Do not recall lessons from `docs/brain` or ask for new ones |
-| `OBSIDIAN_VAULT_PATH=<dir>` | Second-brain vault shared by every project (default: the path in `~/.claude/agent-team-brain`, written by `obsidian_distill.py --init-shared`) |
+| `OBSIDIAN_VAULT_PATH=<dir>` | Second-brain vault shared by every project; only notes marked `status: approved` are recalled from it (default: the path in `~/.claude/agent-team-brain`, written by `obsidian_distill.py --init-shared`) |
 | `AGENT_TEAM_CONTEXT_LIMIT=<n>` | Main-context size, in tokens, where the guards start speaking up (default 150000) |
 | `AGENT_TEAM_SUBAGENT_GROWTH=<n>` | Tokens a subagent may add to its starting context before it is told to hand back (default 60000) |
 | `AGENT_TEAM_SUBAGENT_LIMIT=<n>` | Total subagent context that triggers the same message regardless of growth (default 150000) |

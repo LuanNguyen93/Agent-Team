@@ -26,6 +26,10 @@ impl Payload {
         self.root["tool_input"][name].as_str().unwrap_or("")
     }
 
+    pub fn input_flag(&self, name: &str) -> bool {
+        self.root["tool_input"][name].as_bool().unwrap_or(false)
+    }
+
     pub fn prompt(&self) -> &str {
         self.field("prompt")
     }
