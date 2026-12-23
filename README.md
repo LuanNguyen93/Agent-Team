@@ -64,7 +64,7 @@ Restart Antigravity afterwards, and rebuild whenever the plugin changes. See
 |---|---|
 | `/build <request>` | Route through the team at the right depth |
 | `/spec <request>` | Planning artifacts only, no code |
-| `/ship` | Gates, review, verification, then an atomic commit |
+| `/ship` | Gates, review, verification, an atomic commit, then push, PR and merge as far as your `CLAUDE.md` says |
 | `/stack-init` | Detect the stack and record its gate commands |
 | `/pulse [daily\|weekly]` | Generate multi-job daily/weekly progress report & copy-paste standups |
 | `/upgrade` | Run gates, sync upstream, and self-upgrade across Claude, Antigravity, and Codex |

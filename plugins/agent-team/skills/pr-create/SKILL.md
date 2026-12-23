@@ -40,7 +40,10 @@ and then **stop on any of these before writing a word**:
 so and stop; that is the normal state after a merge, not a failure.
 
 Opening a PR is outward-facing and hard to take back. Confirm branch, base and
-provider with the user once, here, before anything is created.
+provider with the user once, here, before anything is created. When the user's
+own instructions already ask for the PR as a finishing step, that is the
+confirmation: state the three in one line and go on. The stops in the table
+above still apply.
 
 ## 2. Title
 
@@ -73,7 +76,8 @@ body, then write the body to a scratch `.md` file for the create call.
 The create script refuses to run from a branch that is ahead of, behind, or
 without an upstream - a PR built from a stale remote reviews code nobody can
 see. When `hasUpstream` is false or `aheadOfUpstream > 0`, push first
-(`git push -u origin <branch>`), with the user's say-so.
+(`git push -u origin <branch>`), with the user's say-so. A push step in their
+`CLAUDE.md` is that say-so.
 
 ## 5. Create
 
