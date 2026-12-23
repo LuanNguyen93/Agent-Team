@@ -3,6 +3,7 @@
 
 mod common;
 
+use agent_team_hook::guards::stale::answer_within;
 use common::Env;
 use serde_json::{json, Value};
 use std::fs;
@@ -383,4 +384,22 @@ fn a_missing_or_odd_configured_branch_says_nothing() {
         configure(&env.proj, written);
         assert_eq!(started(&env, &[]), "", "{written:?}");
     }
+}
+
+/// The kernel waiting for a payload stands in for a git that does not answer.
+#[test]
+fn a_program_that_does_not_answer_in_time_is_killed() {
+    let kernel = env!("CARGO_BIN_EXE_agent-team-hook");
+    let mut silent = Command::new(kernel);
+    silent.arg("SessionStart").stdin(Stdio::piped());
+    let asked = std::time::Instant::now();
+
+    let answer = answer_within(&mut silent, Duration::from_millis(200));
+
+    assert_eq!(answer, None);
+    assert!(asked.elapsed() < Duration::from_secs(20));
+    let mut prompt = Command::new(kernel);
+    prompt.arg("--build-info").stdin(Stdio::null());
+    let answer = answer_within(&mut prompt, Duration::from_secs(20)).unwrap();
+    assert!(answer.contains("srcHash"), "{answer}");
 }

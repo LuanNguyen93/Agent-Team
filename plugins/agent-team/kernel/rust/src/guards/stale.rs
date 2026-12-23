@@ -3,13 +3,18 @@
 //! have piled up. Never fetches.
 
 use crate::state::{common_dir, git_dir};
+use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 /// Commits behind before it is worth a line.
 const BEHIND: u64 = 50;
 /// Linked worktrees a repository may hold before it is worth a line.
 const WORKTREES: usize = 8;
+/// The hook has ten seconds in all; a session must not wait for a slow disk.
+const PATIENCE: Duration = Duration::from_secs(2);
+const POLL: Duration = Duration::from_millis(5);
 const REMOTE: &str = "refs/remotes/origin/";
 
 pub fn on_start() -> Option<String> {
@@ -100,14 +105,36 @@ fn crowded(common: &Path, script: &str) -> Option<String> {
 }
 
 fn behind(root: &Path, remote_ref: &str) -> Option<u64> {
-    let out = Command::new("git")
-        .args(["rev-list", "--count", &format!("HEAD..{remote_ref}")])
+    let mut git = Command::new("git");
+    git.args(["rev-list", "--count", &format!("HEAD..{remote_ref}")])
         .current_dir(root)
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .stdin(Stdio::null())
+        .stdin(Stdio::null());
+    answer_within(&mut git, PATIENCE)?.trim().parse().ok()
+}
+
+/// What `command` prints, if it succeeds within `limit`; it is killed if not.
+/// For short answers only: nothing is read until it has exited.
+pub fn answer_within(command: &mut Command, limit: Duration) -> Option<String> {
+    let mut child = command
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
-    String::from_utf8(out.stdout).ok()?.trim().parse().ok()
+    let asked = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(None) if asked.elapsed() < limit => std::thread::sleep(POLL),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut answer = String::new();
+    child.stdout.take()?.read_to_string(&mut answer).ok()?;
+    Some(answer)
 }
