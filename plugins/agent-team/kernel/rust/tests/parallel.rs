@@ -1,0 +1,199 @@
+//! Parallel sessions on one repository: who else edited a file, and how far
+//! behind the checkout is.
+
+mod common;
+
+use common::Env;
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+const PRE: &str = "PreToolUse";
+
+/// `proj` as a repository on `branch`.
+fn repo(branch: &str) -> Env {
+    let env = Env::new();
+    fs::write(
+        env.proj.join(".git/HEAD"),
+        format!("ref: refs/heads/{branch}\n"),
+    )
+    .unwrap();
+    env
+}
+
+fn edit(session: &str, file: &Path) -> Value {
+    json!({"session_id": session, "transcript_path": format!("{session}.jsonl"),
+        "tool_name": "Edit", "tool_input": {"file_path": file}})
+}
+
+fn said(env: &Env, session: &str, file: &Path) -> String {
+    env.run(PRE, &edit(session, file)).context(PRE)
+}
+
+fn touched(env: &Env, session: &str) -> PathBuf {
+    env.state("handoff").join(format!("{session}.touched"))
+}
+
+fn age(path: &Path, hours: u64) {
+    let then = SystemTime::now() - Duration::from_secs(hours * 3600);
+    let file = fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(then).unwrap();
+}
+
+#[test]
+fn an_edit_of_a_file_another_session_edited_is_noted_once_and_not_blocked() {
+    let env = repo("feat/a");
+    let file = env.proj.join("src").join("app.rs");
+    assert!(env.run(PRE, &edit("one", &file)).silent());
+
+    let note = said(&env, "two", &file);
+
+    let path = Path::new("src").join("app.rs").display().to_string();
+    let path = path.replace('\\', "/");
+    for part in [
+        path.as_str(),
+        "branch feat/a",
+        "0 min ago",
+        "merge the integration branch early",
+    ] {
+        assert!(note.contains(part), "{part}: {note}");
+    }
+    assert!(env.run(PRE, &edit("two", &file)).silent());
+    // Its own edits are no news, and the other side now hears of them.
+    assert!(said(&env, "one", &file).contains(&path));
+    assert!(env
+        .run(PRE, &edit("two", &env.proj.join("other.rs")))
+        .silent());
+}
+
+#[test]
+fn the_same_file_in_another_worktree_matches() {
+    let env = repo("main");
+    let tree = env.root.join("wt");
+    let admin = env.proj.join(".git").join("worktrees").join("wt");
+    fs::create_dir_all(&tree).unwrap();
+    fs::create_dir_all(&admin).unwrap();
+    fs::write(tree.join(".git"), format!("gitdir: {}\n", admin.display())).unwrap();
+    fs::write(admin.join("HEAD"), "ref: refs/heads/feat/tree\n").unwrap();
+    fs::write(admin.join("commondir"), "../..\n").unwrap();
+    env.run(PRE, &edit("one", &tree.join("a").join("b.rs")));
+
+    let note = said(&env, "two", &env.proj.join("a").join("b.rs"));
+
+    assert!(
+        note.contains("a/b.rs") && note.contains("feat/tree"),
+        "{note}"
+    );
+}
+
+#[test]
+fn a_subagent_counts_as_its_session() {
+    let env = repo("main");
+    let file = env.proj.join("a.rs");
+    let mut inside = edit("one", &file);
+    inside["agent_id"] = json!("sub1");
+    env.run(PRE, &inside);
+
+    assert!(env.run(PRE, &edit("one", &file)).silent());
+    assert!(said(&env, "two", &file).contains("a.rs"));
+}
+
+#[test]
+fn a_notebook_and_a_path_relative_to_the_working_directory_count() {
+    let env = repo("main");
+    let mut notebook = edit("one", Path::new(""));
+    notebook["tool_name"] = json!("NotebookEdit");
+    notebook["tool_input"] = json!({"notebook_path": "n.ipynb"});
+    notebook["cwd"] = json!(env.proj);
+    env.run(PRE, &notebook);
+
+    assert!(said(&env, "two", &env.proj.join("n.ipynb")).contains("n.ipynb"));
+}
+
+#[test]
+fn matching_ignores_case_on_windows_only() {
+    let env = repo("main");
+    env.run(PRE, &edit("one", &env.proj.join("Readme.md")));
+
+    let out = env.run(PRE, &edit("two", &env.proj.join("README.md")));
+
+    assert_eq!(!out.silent(), cfg!(windows), "{}", out.stdout);
+}
+
+#[test]
+fn paths_outside_the_repository_are_not_recorded() {
+    let env = repo("main");
+    fs::create_dir_all(env.root.join("another").join(".git")).unwrap();
+    for file in [
+        env.root.join("loose.txt"),
+        env.root.join("another").join("x.rs"),
+        env.proj.join(".git").join("config"),
+    ] {
+        env.run(PRE, &edit("one", &file));
+        assert!(env.run(PRE, &edit("two", &file)).silent());
+    }
+    assert!(!touched(&env, "one").exists());
+}
+
+#[test]
+fn an_edit_older_than_a_day_is_not_mentioned() {
+    let env = repo("main");
+    let file = env.proj.join("a.rs");
+    env.run(PRE, &edit("one", &file));
+    let old = fs::read_to_string(touched(&env, "one")).unwrap();
+    let (at, rest) = old.split_once('\t').unwrap();
+    let at = at.parse::<u64>().unwrap() - 25 * 3600;
+    fs::write(touched(&env, "one"), format!("{at}\t{rest}")).unwrap();
+
+    assert!(env.run(PRE, &edit("two", &file)).silent());
+}
+
+#[test]
+fn a_session_keeps_its_200_latest_paths() {
+    let env = repo("main");
+    for n in 0..203 {
+        env.run(PRE, &edit("one", &env.proj.join(format!("f{n}"))));
+    }
+    env.run(PRE, &edit("one", &env.proj.join("f100")));
+
+    let kept = fs::read_to_string(touched(&env, "one")).unwrap();
+    assert_eq!(kept.lines().count(), 200);
+    assert!(
+        !kept.contains("\tf2\n") && kept.contains("\tf3\n"),
+        "{kept}"
+    );
+}
+
+#[test]
+fn records_older_than_thirty_days_are_deleted() {
+    let env = repo("main");
+    env.run(PRE, &edit("old", &env.proj.join("a")));
+    age(&touched(&env, "old"), 31 * 24);
+
+    env.run(PRE, &edit("new", &env.proj.join("b")));
+
+    assert!(!touched(&env, "old").exists() && touched(&env, "new").exists());
+}
+
+#[test]
+fn the_handoff_reader_ignores_the_list() {
+    let env = repo("main");
+    env.run(PRE, &edit("one", &env.proj.join("a")));
+
+    let out = env.run_args(&["handoff"]);
+
+    assert!(out.stdout.contains("No session recorded"), "{}", out.stdout);
+}
+
+#[test]
+fn the_skip_flag_stops_recording_and_notes() {
+    let env = repo("main");
+    let file = env.proj.join("a.rs");
+    let skip = [("AGENT_TEAM_SKIP_PARALLEL", "1")];
+    env.run_env(PRE, &edit("one", &file), &skip);
+    assert!(!touched(&env, "one").exists());
+
+    env.run(PRE, &edit("one", &file));
+    assert!(env.run_env(PRE, &edit("two", &file), &skip).silent());
+}

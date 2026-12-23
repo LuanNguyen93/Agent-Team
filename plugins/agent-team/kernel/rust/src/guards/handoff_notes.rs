@@ -58,7 +58,7 @@ fn line(text: &str, max: usize) -> String {
     clip(&words.join(" "), max)
 }
 
-fn age(updated: u64) -> String {
+pub(super) fn age(updated: u64) -> String {
     match now().saturating_sub(updated) {
         s if s < 3600 => format!("{} min ago", s / 60),
         s if s < 86_400 => format!("{} h ago", s / 3600),

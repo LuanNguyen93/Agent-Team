@@ -15,7 +15,7 @@ pub mod transcript;
 
 use guards::{
     attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    prune, recall, subagent, tier,
+    prune, recall, subagent, tier, touched,
 };
 use payload::Payload;
 use state::State;
@@ -103,6 +103,7 @@ fn pre_tool(p: &Payload, state: Option<&State>, context_guards: bool, brain: boo
     if brain {
         notes.extend(recall::on_subagent_start(p, state));
     }
+    notes.extend(touched::check(p, state));
     envelope("PreToolUse", &notes)
 }
 

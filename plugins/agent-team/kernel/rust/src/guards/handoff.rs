@@ -21,12 +21,12 @@ pub(super) fn locate() -> Option<(PathBuf, PathBuf)> {
 }
 
 /// A session id names a file, so anything else is refused.
-fn file_name(session: &str) -> Option<String> {
+pub(super) fn file_name(session: &str, extension: &str) -> Option<String> {
     let safe = session != "nosession"
         && session
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    safe.then(|| format!("{session}.json"))
+    safe.then(|| format!("{session}.{extension}"))
 }
 
 pub fn on_stop(p: &Payload) {
@@ -36,7 +36,7 @@ pub fn on_stop(p: &Payload) {
 }
 
 fn record(p: &Payload) -> Option<()> {
-    let name = file_name(p.session())?;
+    let name = file_name(p.session(), "json")?;
     let (dir, git) = locate()?;
     let records = State::at(dir.clone())?;
     // The last record says how far the transcript has been read.
@@ -100,10 +100,12 @@ fn record(p: &Payload) -> Option<()> {
 }
 
 /// Drops records, and writes cut short, that nothing will read again.
-fn prune(dir: &Path) {
+pub(super) fn prune(dir: &Path) {
     for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = file.path();
-        let ours = path.extension().is_some_and(|e| e == "json" || e == "tmp");
+        let ours = path
+            .extension()
+            .is_some_and(|e| ["json", "tmp", "touched"].iter().any(|o| e == *o));
         let modified = file.metadata().and_then(|m| m.modified());
         if ours && modified.is_ok_and(|m| m.elapsed().is_ok_and(|age| age > KEPT)) {
             let _ = std::fs::remove_file(path);
@@ -205,7 +207,7 @@ pub(super) fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn environment() -> &'static str {
+pub(super) fn environment() -> &'static str {
     if cfg!(windows) {
         "Windows"
     } else if cfg!(target_os = "macos") {
@@ -220,7 +222,7 @@ fn environment() -> &'static str {
 }
 
 /// The checked-out branch, or the commit when HEAD is detached.
-fn branch(git: &Path) -> String {
+pub(super) fn branch(git: &Path) -> String {
     let head = std::fs::read_to_string(git.join("HEAD")).unwrap_or_default();
     let head = head.trim();
     match head.strip_prefix("ref: refs/heads/") {
