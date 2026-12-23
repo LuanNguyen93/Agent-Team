@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const KEPT_REQUESTS: usize = 3;
-const REQUEST_CHARS: usize = 500;
+pub(super) const REQUEST_CHARS: usize = 500;
 const REPLY_CHARS: usize = 1500;
 const KEPT: Duration = Duration::from_secs(30 * 86_400);
 

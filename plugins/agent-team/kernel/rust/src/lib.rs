@@ -16,7 +16,7 @@ pub mod transcript;
 
 use guards::{
     attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    open_turn, prune, recall, stale, subagent, tier, touched,
+    open_turn, prune, recall, stale, subagent, takeover, tier, touched,
 };
 use payload::Payload;
 use state::State;
@@ -170,9 +170,17 @@ fn envelope(event: &str, notes: &[String]) -> Answer {
     )
 }
 
-/// `handoff [--json]`: what recent sessions on this project did.
-pub fn handoff_command(args: &[String]) -> String {
-    handoff_notes::command(args)
+/// `handoff [--json]`: what recent sessions on this project did. `--open` for
+/// the unfinished ones only, `--take <session>` to claim one. An error is why
+/// a claim was refused.
+pub fn handoff_command(args: &[String]) -> Result<String, String> {
+    if let Some(at) = args.iter().position(|a| a == "--take") {
+        return takeover::take(args.get(at + 1).map_or("", String::as_str));
+    }
+    if args.iter().any(|a| a == "--open") {
+        return Ok(takeover::open(args.iter().any(|a| a == "--json")));
+    }
+    Ok(handoff_notes::command(args))
 }
 
 /// `recall [--json] <words>`: the same lookup for a person, or an agent whose

@@ -14,8 +14,8 @@ pub mod prune;
 pub mod recall;
 pub mod stale;
 pub mod subagent;
-#[allow(dead_code)] // until both halves land
 mod taken;
+pub mod takeover;
 pub mod tier;
 pub mod touched;
 mod unfinished;

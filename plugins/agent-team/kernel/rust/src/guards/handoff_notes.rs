@@ -3,6 +3,7 @@
 use super::handoff::{clip, file_name, now, strings};
 use super::handoff_agy::HARNESS;
 use super::taken::Taken;
+use super::takeover::taken_who;
 use super::unfinished::{recent, Record, Status};
 use crate::payload::Payload;
 use crate::state::State;
@@ -70,15 +71,7 @@ impl Record {
     /// What the header says beyond where and when.
     fn state_of(&self, status: Status) -> String {
         match status {
-            Status::CutOff => {
-                let said = line(self.open("said"), 150);
-                let said = if said.is_empty() {
-                    said
-                } else {
-                    format!(" ({said})")
-                };
-                format!(": UNFINISHED, {}{said}", line(self.open("why"), 60))
-            }
+            Status::CutOff => format!(": UNFINISHED, {}", why_said(self)),
             Status::Unended => format!(
                 ": UNFINISHED or still running, last activity {}",
                 age(self.last_activity())
@@ -112,6 +105,27 @@ impl Record {
 }
 
 impl Record {
+    /// The turn that has not ended, and who took it over.
+    fn unended(&self) -> String {
+        let mut text = String::new();
+        if self.body["open"].is_object() {
+            let how = match self.open("why") {
+                "" => "no end recorded".to_string(),
+                _ => format!("cut off, {}", why_said(self)),
+            };
+            let request = self.open("request");
+            text.push_str(&format!("\nOpen turn, {how}:\n{request}\n"));
+        }
+        let progress = self.open("progress");
+        if !progress.is_empty() {
+            text.push_str(&format!("\nGot as far as:\n{progress}\n"));
+        }
+        if let Some(taken) = &self.taken {
+            text.push_str(&format!("\nTaken over by {}\n", taken_who(taken)));
+        }
+        text
+    }
+
     fn full(&self) -> String {
         let field = |name: &str| self.field(name);
         let mut text = format!(
@@ -131,7 +145,17 @@ impl Record {
             requests.join("\n---\n")
         ));
         text.push_str(&format!("\nLast reply:\n{}\n", field("reply")));
+        text.push_str(&self.unended());
         text
+    }
+}
+
+/// Why a turn was cut off, and what the harness said.
+pub(super) fn why_said(record: &Record) -> String {
+    let why = line(record.open("why"), 60);
+    match line(record.open("said"), 150) {
+        said if said.is_empty() => why,
+        said => format!("{why} ({said})"),
     }
 }
 

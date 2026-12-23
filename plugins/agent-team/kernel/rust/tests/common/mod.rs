@@ -89,6 +89,10 @@ impl Env {
         self.exec(args, "", &[], &self.proj)
     }
 
+    pub fn run_args_env(&self, args: &[&str], env: &[(&str, &str)]) -> Out {
+        self.exec(args, "", env, &self.proj)
+    }
+
     pub fn run_raw(&self, event: &str, stdin: &str, env: &[(&str, &str)], proj: &Path) -> Out {
         self.exec(&[event], stdin, env, proj)
     }
