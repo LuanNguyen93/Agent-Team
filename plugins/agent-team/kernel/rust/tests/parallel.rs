@@ -295,3 +295,92 @@ fn more_than_8_linked_worktrees_are_pointed_out() {
     assert_eq!(note.lines().count(), 1, "{note}");
     assert_eq!(started(&env, &[("AGENT_TEAM_SKIP_PARALLEL", "1")]), "");
 }
+
+fn configure(dir: &Path, branch: &str) {
+    let config = json!({"integrationBranch": branch}).to_string();
+    fs::write(dir.join(".agent-team.json"), config).unwrap();
+}
+
+/// Another remote-tracking ref, at the commit `like` is at.
+fn also(env: &Env, name: &str, like: &str) {
+    let name = format!("refs/remotes/origin/{name}");
+    let like = format!("refs/remotes/origin/{like}");
+    git(&env.proj, &["update-ref", &name, &like], "");
+}
+
+fn names(env: &Env, branch: &str) {
+    let note = started(env, &[]);
+    let part = format!("behind origin/{branch}.");
+    assert!(note.contains(&part), "{part}: {note}");
+}
+
+#[test]
+fn the_configured_branch_comes_first_with_or_without_the_remote_name() {
+    let env = behind("uat", 50);
+    also(&env, "develop", "uat");
+    for written in ["uat", "origin/uat"] {
+        configure(&env.proj, written);
+        names(&env, "uat");
+    }
+}
+
+#[test]
+fn without_a_configured_branch_develop_then_the_remote_head_then_main() {
+    let env = behind("main", 50);
+    names(&env, "main");
+
+    also(&env, "trunk", "main");
+    let head = "refs/remotes/origin/HEAD";
+    git(
+        &env.proj,
+        &["symbolic-ref", head, "refs/remotes/origin/trunk"],
+        "",
+    );
+    names(&env, "trunk");
+
+    also(&env, "develop", "main");
+    names(&env, "develop");
+}
+
+#[test]
+fn a_packed_ref_is_found() {
+    let env = behind("develop", 50);
+    git(&env.proj, &["pack-refs", "--all"], "");
+    let loose = env.proj.join(".git/refs/remotes/origin/develop");
+    assert!(!loose.exists());
+
+    names(&env, "develop");
+}
+
+#[test]
+fn a_worktree_without_the_setting_reads_the_main_checkouts() {
+    let env = behind("uat", 50);
+    also(&env, "develop", "uat");
+    configure(&env.proj, "uat");
+    let tree = env.root.join("wt");
+    let path = tree.to_str().unwrap();
+    git(&env.proj, &["worktree", "add", "-q", "--detach", path], "");
+    let start = || {
+        env.run_raw("SessionStart", "{}", &[], &tree)
+            .stdout
+            .to_string()
+    };
+
+    assert!(start().contains("behind origin/uat."), "{}", start());
+    configure(&tree, "develop");
+    assert!(start().contains("behind origin/develop."), "{}", start());
+}
+
+#[test]
+fn a_missing_or_odd_configured_branch_says_nothing() {
+    let env = behind("develop", 50);
+    let origin = env.proj.join(".git/refs/remotes/origin");
+    let tip = fs::read_to_string(origin.join("develop")).unwrap();
+    // Git would not make these; the name must be refused all the same.
+    fs::write(origin.join("-x"), &tip).unwrap();
+    fs::write(origin.join("a b"), &tip).unwrap();
+    for written in ["nope", "-x", "origin/-x", "a b", "../origin/develop", ""] {
+        configure(&env.proj, written);
+        assert_eq!(started(&env, &[]), "", "{written:?}");
+    }
+}
