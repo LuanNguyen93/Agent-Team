@@ -181,11 +181,14 @@ number exists only in the transcript the harness writes: each assistant record
 carries a `usage` block, and the newest one describes the request that just went
 out — `cache_read + cache_creation + input` is what that request had to carry.
 
-`scripts/context-size.js` reads it back, and both context hooks are built on it.
-Two things it has to survive, and does:
+`kernel/rust/src/transcript.rs` reads it back, and every context guard is built
+on it. Three things it has to survive, and does:
 
-- **`transcript_path` may be absent from the payload.** The fallback is the
-  newest `.jsonl` under `CLAUDE_PROJECT_DIR`.
+- **`transcript_path` may be absent from the payload.** Size is then unknown and
+  the context guards stay silent.
+- **The file reaches tens of megabytes and is read on every tool call.** The
+  size comes from a window at the end of the file, and the tier scan resumes
+  from the byte offset it last reached.
 - **On Git Bash, MSYS rewrites POSIX paths in `argv` but not in stdin.** A path
   that works as `--transcript /tmp/x` fails when the same string arrives inside
   a JSON payload. Tests must pass a native path (`cygpath -m`) or they test the
@@ -193,7 +196,7 @@ Two things it has to survive, and does:
 
 ## 14. The non-blocking delivery contract differs per hook event
 
-**Measured on this repository**, in `scripts/delegation-nudge.sh`. Plain
+**Measured on this repository**, in the delegation nudge. Plain
 `stdout` with `exit 0` on a `PreToolUse` hook is **not** delivered to Claude —
 the hook can run, fire, and even burn a one-time state flag, while the agent
 never sees a single character of it. `exit 2` does reach Claude (per section 1)
@@ -208,15 +211,14 @@ on stdout with `exit 0`:
 ```
 
 This is *not* a general rule for every hook event — it is specific to
-`PreToolUse`. `scripts/context-budget.sh` (`hooks/hooks.json:3-14`, registered
-under `UserPromptSubmit`) reaches Claude with a plain `cat <<EOF` to stdout and
-no envelope, and that is correct for `UserPromptSubmit`, where plain stdout
+`PreToolUse`. The context budget note on `UserPromptSubmit` reaches Claude as
+plain stdout with no envelope, and that is correct for `UserPromptSubmit`, where plain stdout
 *is* the documented delivery mechanism. Do not read it as an envelope
 precedent — it is the counterexample that shows the contract is per-event, not
 uniform: check `hooks/hooks.json` for which event a hook is registered under
 before assuming which delivery shape applies.
 
-`delegation-nudge.sh` used plain stdout on `PreToolUse` and shipped as a
+The delegation nudge first used plain stdout on `PreToolUse` and shipped as a
 silent no-op until this was caught by strengthening its test from "output is
 non-empty" to actually parsing the JSON and checking
 `hookSpecificOutput.additionalContext`. A test that only checks for non-empty
@@ -238,7 +240,7 @@ harness writes `agent-<agent_id>.jsonl` (plus an `agent-<agent_id>.meta.json`)
 under that `subagents/` folder for every subagent dispatched, keyed by the
 same `agent_id` the payload carries.
 
-Method: temporarily instrumented the delegation-nudge.sh copy in the
+Method: temporarily instrumented the then-current nudge script in the
 **installed plugin cache** (`~/.claude/plugins/cache/agent-team/agent-team/<version>/scripts/`)
 to append any payload carrying `agent_id` to a scratch file, since the
 running harness loads hooks from the installed cache, not from this working
@@ -247,25 +249,21 @@ live session's hook behaviour. Spawned a trivial subagent that made one tool
 call, inspected the captured payload, confirmed the file layout on disk, then
 reverted the cache copy exactly to its prior content.
 
-This is why `scripts/context-size.js` takes an optional `--agent-id`: given a
-parent `transcript_path` and an `agent_id` (from the CLI flag, or from
-`agent_id`/`session_id` fields in a stdin payload), it resolves the
-subagent's own transcript from that pair and reports the subagent's own
-context size, not the parent's. `scripts/subagent-guard.sh` is built on this
-- reading `transcript_path` directly for a subagent-context budget check
-would have silently measured the wrong context.
+This is why `Payload::own_transcript` (`kernel/rust/src/payload.rs`) resolves
+the subagent's file from `session_id` and `agent_id`. Reading `transcript_path`
+directly for a subagent-context check would silently measure the wrong context.
+When the subagent's file is missing the answer is "unknown", never the parent's
+size.
 
 ## 16. `PostToolUse` takes the same non-blocking JSON envelope as `PreToolUse`
 
-`scripts/context-budget.sh` is registered on both `UserPromptSubmit` and
-`PostToolUse`. On `UserPromptSubmit`, plain stdout is the documented delivery
+The context budget guard runs on both `UserPromptSubmit` and `PostToolUse`. On `UserPromptSubmit`, plain stdout is the documented delivery
 mechanism (section 14). On `PostToolUse`, plain stdout is not delivered any
 more than it is on `PreToolUse` - the non-blocking channel is the same
 `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"..."}}`
 envelope on stdout with exit 0, just with `hookEventName` set to
-`"PostToolUse"` instead of `"PreToolUse"`. The script picks the shape at
-runtime from the payload's own `hook_event_name` field, since one script is
-now registered under both events and the two are not interchangeable.
+`"PostToolUse"` instead of `"PreToolUse"`. The kernel picks the shape from the
+event name `hooks.json` passes it.
 
 ## 17. Antigravity reads the same folders with different contents
 
@@ -310,3 +308,24 @@ Agents with `disallowedTools` that names Edit or Write get the read-only set;
 the others also get `write_file` and `edit_file`. Rebuild after every change,
 then restart Antigravity. `scripts/tests/antigravity.test.sh` covers the build
 and the hooks without node.
+
+## 18. A hook timeout is usually process creation, not the hook's own work
+
+Measured on 2026-12-23 from the `hook_cancelled` records Claude Code writes to
+its transcripts (`durationMs`, `timedOut`): 17 timeouts in about 7,900 tool
+calls over five days, against a 10s limit. In the clearest case three guards on
+one Bash call all took 16-17s. One of them never read a transcript at all, and
+each finished in 0.3-1.5s when run by hand, so the time went to starting
+processes on a busy machine. Every Bash call was starting six node processes.
+
+- **Matching hooks run in parallel.** Three registrations on one event are three
+  process trees competing at the same moment. Register one per event.
+- **A timed-out `PreToolUse` hook does not block the call.** The guard is
+  skipped, and the user sees "didn't answer in time, so it didn't check this
+  action". Raising the timeout only makes the stall longer.
+- **A guard that needs an absent runtime is off, not passing.** The node guards
+  exited 0 when node was missing. In a WSL install with no node, subagents ran
+  to 200-309k tokens past a 100k limit and nothing said so. `hook.sh --check`
+  at session start exists for this.
+
+See `docs/adr/0009-hook-guards-are-one-rust-process.md`.

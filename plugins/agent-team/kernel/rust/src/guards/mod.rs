@@ -1,0 +1,14 @@
+//! One module per guard. Each returns the text to deliver, or None.
+
+pub mod attribution;
+pub mod budget;
+pub mod delegation;
+pub mod file_length;
+pub mod heavy_load;
+pub mod subagent;
+pub mod tier;
+
+/// Past this many tokens the context is itself the dominant cost of a session.
+pub(crate) fn context_limit() -> u64 {
+    crate::env_number("AGENT_TEAM_CONTEXT_LIMIT", 150_000)
+}

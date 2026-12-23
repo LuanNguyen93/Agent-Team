@@ -50,7 +50,7 @@ Always route the decision to the smallest cognitive tier that can answer it trut
 | Request tier (`QUICK` / `FEATURE` / `PROJECT`) & `PARALLEL_SAFE` | `haiku` / `flash-lite` / `--offline` | `router` agent or `fast_router.py --offline` |
 | Strike-count & repeated-error loop check (`Strike >= 2`) | Deterministic / `haiku` | `fast_router.py` (`check_strike_loop`) or Error Signature match |
 | Gate runner execution & exit-code pass/fail verification | `haiku` / `flash` | `qa-verifier` agent + `run-gates.sh` |
-| Scope & file-length boundary checks | Deterministic (`0` tokens) | `file-length-guard.sh`, `tier-guard.sh`, `.agent-team.json` |
+| Scope & file-length boundary checks | Deterministic (`0` tokens) | hook kernel (file-length and tier guards), `.agent-team.json` |
 | Feature planning, contract authoring, TDD implementation, code review | `sonnet` / `inherit` (**Gemini 4 Hydrogen** `medium`/`high`) | `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer` |
 | Deep causal RCA (after Strike 2) & system architecture trade-offs | `opus` / `pro` (or **Hydrogen `xhigh`**) | `debugger`, `architect` |
 
@@ -170,7 +170,7 @@ an agent, say which and why, so the skip is a decision rather than a drift.
 The exception is QUICK, where the coordination genuinely can cost more than the
 work. Even there, `reviewer` runs in its own context.
 
-`tier-guard.sh` now enforces the FEATURE/PROJECT half of this mechanically: it
+The tier guard in the hook kernel enforces the FEATURE/PROJECT half of this mechanically: it
 blocks the fifth undelegated Edit/Write/NotebookEdit after such an announcement
 with no `Task` call in between, once per session.
 

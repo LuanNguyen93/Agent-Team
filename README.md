@@ -167,6 +167,10 @@ earn.
 | `AGENT_TEAM_FORCE_AUDIT=1` | Re-run the dependency audit even when no manifest or lockfile has changed since it last passed |
 | `AGENT_TEAM_ALWAYS_GATE=1` | Run the gates even when every changed path is prose (`*.md`, `docs/**`, `LICENSE`) |
 | `AGENT_TEAM_AUDIT_TTL_HOURS=<n>` | How long a cached audit pass stays valid (default 24) |
+| `AGENT_TEAM_SKIP_CONTEXT_GUARD=1` | Disable the context-size, delegation, tier and subagent guards |
+| `AGENT_TEAM_CONTEXT_LIMIT=<n>` | Main-context size, in tokens, where the guards start speaking up (default 150000) |
+| `AGENT_TEAM_SUBAGENT_GROWTH=<n>` | Tokens a subagent may add to its starting context before it is told to hand back (default 60000) |
+| `AGENT_TEAM_SUBAGENT_LIMIT=<n>` | Total subagent context that triggers the same message regardless of growth (default 150000) |
 
 ## Agent teams
 

@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import fast_router
 from fast_router import RouteDecision, format_line, get_gemini_api_key, route_request
 
-# Same pattern tier-scan.js uses to recognise a tier announcement.
+# Same pattern the tier guard (kernel/rust/src/guards/tier.rs) uses to recognise a tier announcement.
 TIER_RE = re.compile(r"`(QUICK|FEATURE|PROJECT)`\s*[-–—]", re.IGNORECASE)
 
 
