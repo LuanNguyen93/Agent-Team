@@ -21,7 +21,7 @@ fn stop(session: &str, transcript: &Path, reply: &str) -> Value {
 }
 
 fn record_path(env: &Env, session: &str) -> PathBuf {
-    env.state(&format!("handoff/{session}.json"))
+    env.state("handoff").join(format!("{session}.json"))
 }
 
 fn record(env: &Env, session: &str) -> Value {
