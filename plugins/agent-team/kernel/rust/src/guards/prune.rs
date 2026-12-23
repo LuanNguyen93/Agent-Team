@@ -160,7 +160,9 @@ Safe ways:
   side that made it
 - convert them so both sides can read them: bash \"{script}\" repair
 
-If they really are meant to be dropped, set AGENT_TEAM_ALLOW_PRUNE=1.",
+If they really are meant to be dropped, the person can set
+AGENT_TEAM_ALLOW_PRUNE=1 in the environment Claude Code starts with. This check
+runs outside the command, so a prefix on the command has no effect.",
         count = lost.len(),
         names = some.join(", "),
     )
