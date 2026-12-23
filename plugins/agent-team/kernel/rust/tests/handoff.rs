@@ -143,6 +143,7 @@ fn only_what_the_person_typed_counts_as_a_request() {
             user(json!("<task-notification>\n<task-id>1</task-id>")),
             user(json!(local)),
             user(json!("<local-command-stdout>ok</local-command-stdout>")),
+            user(json!("<bash-input>git status</bash-input>")),
             user(json!("<bash-stdout>ok</bash-stdout>")),
             user(json!([{"type": "text", "text": "[Request interrupted by user]"}])),
             user(json!(command)),
@@ -487,8 +488,24 @@ fn one_note_lists_three_changes_and_marks_all_of_them_heard() {
         "{note}"
     );
     assert!(!note.contains("my own"), "{note}");
+    assert!(
+        note.contains("1 more") && note.contains("hook.sh\" handoff"),
+        "names what it left out: {note}"
+    );
     quiet_for(&env, "mine", 301);
     assert!(prompt(&env, "mine", "go").silent());
+}
+
+/// WSL's clock can run ahead and then be corrected.
+#[test]
+fn a_change_is_news_even_when_the_writers_clock_stepped_back() {
+    let env = Env::new();
+    seed(&env, "other", 10, "before");
+    prompt(&env, "mine", "go");
+    seed(&env, "other", 130, "after");
+    quiet_for(&env, "mine", 301);
+
+    assert!(prompt(&env, "mine", "go").stdout.contains("after"));
 }
 
 #[test]

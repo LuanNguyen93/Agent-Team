@@ -113,11 +113,20 @@ impl Record {
     }
 }
 
-fn note<'a>(records: impl Iterator<Item = &'a Record>) -> String {
+fn note(records: &[Record]) -> String {
     let mut text = String::from(FRAME);
-    for record in records.take(MAX_LISTED) {
+    for record in records.iter().take(MAX_LISTED) {
         text.push('\n');
         text.push_str(&record.summary());
+    }
+    let more = records.len().saturating_sub(MAX_LISTED);
+    if more > 0 {
+        let root = std::env::var("CLAUDE_PLUGIN_ROOT")
+            .unwrap_or_else(|_| "${CLAUDE_PLUGIN_ROOT}".into())
+            .replace('\\', "/");
+        text.push_str(&format!(
+            "\n- and {more} more: bash \"{root}/scripts/hook.sh\" handoff"
+        ));
     }
     text
 }
@@ -148,7 +157,7 @@ pub fn on_start(p: &Payload, state: Option<&State>) -> Option<String> {
     if let Some(state) = state {
         remember(state, p, 0, Map::new(), &records);
     }
-    Some(note(records.iter()))
+    Some(note(&records))
 }
 
 /// Whatever changed since this session last heard. Within the quiet time the
@@ -167,11 +176,11 @@ pub fn on_prompt(p: &Payload, state: Option<&State>) -> Option<String> {
     }
     let seen = log["seen"].as_object().cloned().unwrap_or_default();
     let mut news = recent(p.session());
-    // `None` sorts first, so a record never heard of is news.
-    news.retain(|r| Some(r.updated) > seen.get(&r.id).and_then(Value::as_u64));
+    // Any difference is news: the writer's clock may have been set back.
+    news.retain(|r| Some(r.updated) != seen.get(&r.id).and_then(Value::as_u64));
     // Unless it can be noted as said, it would be repeated on every prompt.
     let said = !news.is_empty() && remember(state, p, now(), seen, &news);
-    said.then(|| note(news.iter()))
+    said.then(|| note(&news))
 }
 
 /// `handoff [--json]`: the same records unclipped, for whoever wants more than

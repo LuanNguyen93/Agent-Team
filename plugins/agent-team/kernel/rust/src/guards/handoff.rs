@@ -116,15 +116,12 @@ const INJECTED: [&str; 7] = [
     "<task-notification",
     "<local-command-",
     "<command-name>",
-    "<bash-stdout",
+    "<bash-",
     "<system-reminder",
     "<ide_",
     "[Request interrupted",
 ];
 
-/// What the person typed, if this transcript record holds it. Tool results,
-/// meta records, compaction summaries, notifications and peer messages share
-/// the user role. A message sent mid-turn is stored as an attachment instead.
 /// A program's run, such as `claude -p`. Not `promptSource: "sdk"`: the desktop
 /// app sets that on what a person types too.
 fn is_scripted(r: &Value) -> bool {
@@ -133,6 +130,9 @@ fn is_scripted(r: &Value) -> bool {
         .is_some_and(|e| e.starts_with("sdk"))
 }
 
+/// What the person typed, if this transcript record holds it. Tool results,
+/// meta records, compaction summaries, notifications and peer messages share
+/// the user role. A message sent mid-turn is stored as an attachment instead.
 fn typed_request(r: &Value) -> Option<String> {
     let flagged = ["isMeta", "isCompactSummary", "isSidechain"]
         .iter()
