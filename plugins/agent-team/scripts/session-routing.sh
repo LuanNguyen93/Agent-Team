@@ -57,6 +57,17 @@ if [ -n "$ROOT" ] && [ -f "$ROOT/.agent-team.json" ] && grep -Eq '"ui"[[:space:]
 no UI surface in this project - ux-designer, frontend-implementer, design-intelligence, react-performance, browser-verify are not in play"
 fi
 
+# The per-tool-call guards all live in the hook kernel. If it cannot run here
+# they are silently off, which looks exactly like "nothing to report" - so say
+# it. Antigravity does not use the kernel.
+if [ "$AGY" = "0" ] && ! PROBLEM="$(bash "$(dirname "$0")/hook.sh" --check 2>/dev/null)"; then
+  MSG="$MSG
+
+agent-team guards are OFF in this session: ${PROBLEM:-the hook kernel failed}.
+No commit-attribution, tier, context-size or file-length check will run. Tell
+the user once, in one line."
+fi
+
 if [ "$AGY" = "1" ]; then
   printf '{"injectSteps":[{"systemMessage":{"systemMessage":%s}}]}\n' "$(agy_json_string "$MSG")"
 else

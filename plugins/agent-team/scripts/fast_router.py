@@ -259,7 +259,7 @@ def classify_offline(prompt: str) -> RouteDecision:
 
 
 def format_line(decision: RouteDecision) -> str:
-    """The announce line workflow-router expects, which tier-scan.js recognises."""
+    """The announce line workflow-router expects, which the tier guard recognises."""
     agents = ",".join(decision.suggested_agents) or "-"
     parallel = "parallel" if decision.parallel_safe else "serial"
     return (

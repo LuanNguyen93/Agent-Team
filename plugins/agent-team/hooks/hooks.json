@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/context-budget.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/hook.sh UserPromptSubmit",
             "shell": "bash",
             "timeout": 10
           }
@@ -14,55 +14,11 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Read|Edit|Write|NotebookEdit|Grep|Glob|Task|Agent|Skill|WebFetch",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/commit-attribution-guard.sh",
-            "shell": "bash",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Skill|WebFetch",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/guard-heavy-load.sh",
-            "shell": "bash",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|NotebookEdit|Task|Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/delegation-nudge.sh",
-            "shell": "bash",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|NotebookEdit|Bash|Read|Grep|Glob",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/tier-guard.sh",
-            "shell": "bash",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|Read|Edit|Write|Grep|Glob|Task|Agent",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/subagent-guard.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/hook.sh PreToolUse",
             "shell": "bash",
             "timeout": 10
           }
@@ -74,18 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/context-budget.sh",
-            "shell": "bash",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Edit|Write|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/file-length-guard.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/scripts/hook.sh PostToolUse",
             "shell": "bash",
             "timeout": 10
           }
