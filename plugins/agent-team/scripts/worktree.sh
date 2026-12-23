@@ -260,7 +260,8 @@ ignored_reason() {
       \"*) printf 'an ignored file with an unusual name: %s' "$f" ;;
       */) printf 'another repository is inside it: %s' "$f" ;;
       *.db|*.sqlite|*.sqlite[!/]*) printf 'ignored database: %s' "$f" ;;
-      *) [ ! -L "$MAIN/$f" ] && cmp -s "$path/$f" "$MAIN/$f" && continue
+      # A link from the main checkout into this folder is not a second copy.
+      *) [ ! -L "$MAIN/$f" ] && ! inside "$(pkey "$(dirname "$MAIN/$f")")" "$(pkey "$path")" && cmp -s "$path/$f" "$MAIN/$f" && continue
          printf 'ignored %s differs from the main checkout or is not there' "$f" ;;
     esac
     return 0
@@ -280,20 +281,21 @@ submodule_reason() {
   return 1
 }
 
-# loose_reason <i> - a commit made here that only this worktree's HEAD log
-# remembers, which goes with it. The branch and its log stay, so commits that
-# were amended or rebased on the branch do not count.
+# loose_reason <i> - a commit that only this worktree's HEAD log remembers,
+# which goes with it: one made here, or a detached HEAD that was left. The
+# branches and their logs stay, so commits amended on a branch do not count.
 loose_reason() {
-  local path="${W_PATH[$1]}" kept="" lost
-  [ -z "${W_BRANCH[$1]}" ] || kept="$(git log -g -n 300 --format=%H "refs/heads/${W_BRANCH[$1]}" -- 2>/dev/null)"
-  lost="$(git -C "$path" log -g --format='%H %gs' HEAD -- 2>/dev/null \
-    | sed -nE 's/^([0-9a-f]+) (commit|cherry-pick|revert).*/\1/p' | sort -u \
-    | while read -r c; do
-        case "$kept" in *"$c"*) continue ;; esac
-        [ -n "$(git for-each-ref --count=1 --contains "$c" 2>/dev/null)" ] || { echo "$c"; break; }
-      done)"
-  [ -n "$lost" ] || return 1
-  printf 'a commit that no branch holds: %s' "$(git log -1 --format='%h %s' "$lost")"
+  local path="${W_PATH[$1]}" made kept c
+  made="$(git -C "$path" log -g --format='%H %gs' HEAD -- 2>/dev/null | sed -nE \
+    -e 's/^([0-9a-f]+) (commit|cherry-pick|revert|am).*/\1/p' \
+    -e 's/^[0-9a-f]+ checkout: moving from ([0-9a-f]{40,64}) to .*/\1/p' | sort -u)"
+  kept="$(git log -g --branches --format=%H 2>/dev/null)"
+  for c in $made; do
+    case "$kept" in *"$c"*) continue ;; esac
+    [ -z "$(git for-each-ref --count=1 --contains "$c" 2>/dev/null)" ] || continue
+    printf 'a commit that no branch holds: %s' "$(git log -1 --format='%h %s' "$c")"; return 0
+  done
+  return 1
 }
 
 # keep_reason <i> - why a finished worktree stays all the same, or nothing.

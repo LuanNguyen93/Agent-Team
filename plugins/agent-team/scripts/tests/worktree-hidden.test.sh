@@ -64,6 +64,15 @@ check "an empty submodule folder does not keep it" '[ ! -e "$WTS/sm" ]'
 fresh; donewt loose; git -C "$WTS/loose" checkout -q --detach; commit "$WTS/loose" lost.txt x "only here"
 git -C "$WTS/loose" checkout -q loose
 kept "a commit that only its HEAD log remembers" loose "no branch holds"
+fresh; donewt mail; commit "$REPO" p.txt p "from a patch"
+git -C "$REPO" format-patch -q -1 -o "$ROOT/patch"; git -C "$REPO" reset -q --hard HEAD~1
+git -C "$WTS/mail" checkout -q --detach; git -C "$WTS/mail" am -q "$ROOT"/patch/*.patch 2>/dev/null
+git -C "$WTS/mail" checkout -q mail
+kept "a commit applied from a patch and then left" mail "no branch holds"
+fresh; donewt two; git -C "$WTS/two" checkout -q -b second; commit "$WTS/two" t t "feat: t"
+git -C "$WTS/two" commit -q --amend -m "feat: t, better"; git -C "$WTS/two" checkout -q two
+run clean --yes
+check "a commit amended on another branch, whose log keeps it, does not keep it" '[ ! -e "$WTS/two" ]'
 fresh; mkwt amended; commit "$WTS/amended" a1 1 "feat: one"; git -C "$WTS/amended" commit -q --amend -m "feat: one, better"
 ship amended; old amended
 run clean --yes
@@ -72,6 +81,10 @@ check "an amended commit, which the branch's own log keeps, does not keep it" '[
 fresh; donewt link; echo KEY=1 > "$WTS/link/.env"
 if ln -s "$WTS/link/.env" "$REPO/.env" 2>/dev/null && [ -L "$REPO/.env" ]; then
   kept "a main .env that is a link into the worktree" link ".env"
+fi
+fresh; donewt linkdir; mkdir "$WTS/linkdir/cfg"; echo KEY=1 > "$WTS/linkdir/cfg/.env"
+if ln -s "$WTS/linkdir/cfg" "$REPO/cfg" 2>/dev/null && [ -L "$REPO/cfg" ]; then
+  kept "a main folder that is a link into the worktree" linkdir ".env"
 fi
 if fresh && donewt bytes && printf x > "$WTS/bytes/$(printf 'caf\351.db')" 2>/dev/null \
   && printf '*.db\n' >> "$REPO/.git/info/exclude" && [ -z "$(git -C "$WTS/bytes" status --porcelain)" ]; then
