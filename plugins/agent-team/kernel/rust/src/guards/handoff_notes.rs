@@ -25,6 +25,13 @@ fn line(text: &str, max: usize) -> String {
     clip(&words.join(" "), max)
 }
 
+/// Sets recorded text apart, so that none of it can pass for a heading.
+pub(super) fn indented(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let lines: Vec<_> = text.split(['\n', '\r']).map(|l| format!("  {l}")).collect();
+    lines.join("\n")
+}
+
 pub(super) fn age(updated: u64) -> String {
     match now().saturating_sub(updated) {
         s if s < 3600 => format!("{} min ago", s / 60),
@@ -133,11 +140,12 @@ impl Record {
                 "" => "no end recorded".to_string(),
                 _ => format!("cut off, {}", why_said(self)),
             };
-            let request = self.open("request");
+            let request = indented(self.open("request"));
             text.push_str(&format!("\nOpen turn, {how}:\n{request}\n"));
         }
         let progress = self.open("progress");
         if !progress.is_empty() {
+            let progress = indented(progress);
             text.push_str(&format!("\nGot as far as:\n{progress}\n"));
         }
         if let Some(taken) = &self.taken {
@@ -158,8 +166,15 @@ impl Record {
             self.path.display(),
             field("transcript"),
         );
+        // A record with no open turn prints as it always has.
+        let open = self.body["open"].is_object();
+        let quoted = |text: &str| match open {
+            true => indented(text),
+            false => text.to_string(),
+        };
         let requests = strings(&self.body["requests"]);
-        text.push_str(&format!("\nFirst request:\n{}\n", field("first")));
+        let requests: Vec<_> = requests.iter().map(|r| quoted(r)).collect();
+        text.push_str(&format!("\nFirst request:\n{}\n", quoted(field("first"))));
         text.push_str(&format!(
             "\nLatest requests:\n{}\n",
             requests.join("\n---\n")

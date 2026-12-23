@@ -3,7 +3,7 @@
 
 use super::handoff::{clip, file_name, locate, strings, REQUEST_CHARS};
 use super::handoff_agy::HARNESS;
-use super::handoff_notes::{age, why_said};
+use super::handoff_notes::{age, indented, why_said};
 use super::open_turn::handed_on;
 use super::taken::{self, Taken};
 use super::unfinished::{recent, Record, Status};
@@ -82,12 +82,18 @@ fn full(record: &Record) -> String {
     if earlier.last() == Some(&current) {
         earlier.pop();
     }
+    let first = first_unshown(record, &earlier);
+    let quoted = |text: &str| match text {
+        "" => String::new(),
+        _ => indented(text),
+    };
+    let earlier: Vec<_> = earlier.iter().map(|r| indented(r)).collect();
     for (label, value) in [
-        ("Request", record.open("request")),
-        ("Got as far as", record.open("progress")),
-        ("Cut off before that", &cut_off_before(before)),
-        ("First request", first_unshown(record, &earlier)),
-        ("Earlier requests", &earlier.join("\n---\n")),
+        ("Request", quoted(record.open("request"))),
+        ("Got as far as", quoted(record.open("progress"))),
+        ("Cut off before that", cut_off_before(before)),
+        ("First request", quoted(first)),
+        ("Earlier requests", earlier.join("\n---\n")),
     ] {
         if !value.is_empty() {
             text.push_str(&format!("\n{label}:\n{value}\n"));
@@ -98,9 +104,9 @@ fn full(record: &Record) -> String {
 
 fn cut_off_before(before: &[Value]) -> String {
     let turns = before.iter().map(|turn| {
-        let request = turn["request"].as_str().unwrap_or("").to_string();
+        let request = indented(turn["request"].as_str().unwrap_or(""));
         match turn["progress"].as_str() {
-            Some(progress) => format!("{request}\nGot as far as:\n{progress}"),
+            Some(progress) => format!("{request}\nGot as far as:\n{}", indented(progress)),
             None => request,
         }
     });

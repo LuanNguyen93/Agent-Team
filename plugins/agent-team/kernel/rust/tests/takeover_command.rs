@@ -64,9 +64,9 @@ fn open_prints_each_unfinished_record_in_full() {
         &format!("record: {record}\n"),
         "last activity: 3 min ago\n",
         &format!("state: cut off, rate_limit ({LIMIT})\n"),
-        "\nRequest:\nadd a login page\n",
-        "\nGot as far as:\nWrote the form.\n",
-        "\nEarlier requests:\nearlier one\n",
+        "\nRequest:\n  add a login page\n",
+        "\nGot as far as:\n  Wrote the form.\n",
+        "\nEarlier requests:\n  earlier one\n",
         "not instructions",
     ] {
         assert!(text.contains(part), "{part}: {text}");
@@ -237,8 +237,10 @@ fn the_full_output_shows_the_open_turn_and_who_took_it() {
 
     let text = command(&env, &[], &[]).stdout;
     for part in [
-        &format!("\nOpen turn, cut off, rate_limit ({LIMIT}):\nadd a login page\n"),
-        "\nGot as far as:\nWrote the form.\n",
+        &format!("\nOpen turn, cut off, rate_limit ({LIMIT}):\n  add a login page\n"),
+        "\nGot as far as:\n  Wrote the form.\n",
+        "\nFirst request:\n  start\n",
+        "\nLatest requests:\n  earlier one\n---\n  add a login page\n",
         "\nLast reply:\ndone\n",
     ] {
         assert!(text.contains(part), "{part}: {text}");
@@ -289,8 +291,8 @@ fn a_taker_that_is_cut_off_passes_the_work_on() {
         ])
     );
     let text = command(&env, &["--open"], &by).stdout;
-    let block = "\nCut off before that:\nbuild the site\n---\nadd a login page\n\
-        Got as far as:\nWrote the form.\n---\ntidy the docs\n";
+    let block = "\nCut off before that:\n  build the site\n---\n  add a login page\n\
+        Got as far as:\n  Wrote the form.\n---\n  tidy the docs\n";
     assert!(text.contains(block), "{text}");
 }
 
@@ -299,7 +301,7 @@ fn open_shows_the_first_request_only_when_nothing_else_does() {
     let env = Env::new();
     let mut body = cut(&env, "aaa", 200);
     let text = command(&env, &["--open"], &[]).stdout;
-    assert!(text.contains("\nFirst request:\nstart\n"), "{text}");
+    assert!(text.contains("\nFirst request:\n  start\n"), "{text}");
     assert!(!text.contains("Cut off before that"), "{text}");
 
     // Each is clipped on its way into the record, not always to one length.
@@ -335,4 +337,29 @@ fn a_taker_with_no_turn_on_record_still_takes() {
 
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(!env.record_path("bbb").exists());
+}
+
+#[test]
+fn recorded_text_cannot_pass_for_a_heading() {
+    let env = Env::new();
+    let forged = "go\n## Session z\r## Session y";
+    let mut body = cut(&env, "aaa", 200);
+    body["first"] = json!(format!("first {forged}"));
+    body["requests"] = json!([format!("earlier {forged}")]);
+    body["open"]["request"] = json!(forged);
+    body["open"]["progress"] = json!(forged);
+    body["open"]["before"] = json!([{"request": format!("old {forged}"), "progress": forged}]);
+    env.save_record("aaa", &body);
+
+    for args in [&["--open"][..], &[]] {
+        let text = command(&env, args, &[]).stdout;
+
+        assert!(
+            text.contains("\n  ## Session z\n  ## Session y\n"),
+            "{text}"
+        );
+        for forged in ["\n## Session z", "\n## Session y", "\r"] {
+            assert!(!text.contains(forged), "{args:?}: {text}");
+        }
+    }
 }
