@@ -54,6 +54,17 @@ fn carried(open: &Value) -> Vec<Value> {
     before
 }
 
+/// What a session that takes over `taken` has cut off before its own turn. The
+/// taken work goes first, so that the cap never drops the original request.
+pub(super) fn handed_on(taken: &Value, taker: &Value) -> Vec<Value> {
+    let mut before = earlier(taken);
+    cut_before(&mut before, taken);
+    for entry in earlier(taker) {
+        cut_before(&mut before, &entry);
+    }
+    before
+}
+
 /// The work already cut off before `open`'s turn, oldest first.
 fn earlier(open: &Value) -> Vec<Value> {
     open["before"].as_array().cloned().unwrap_or_default()

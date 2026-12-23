@@ -255,3 +255,52 @@ fn the_full_output_shows_the_open_turn_and_who_took_it() {
         "{text}"
     );
 }
+
+#[test]
+fn a_taker_that_is_cut_off_passes_the_work_on() {
+    let env = Env::new();
+    let mut aaa = cut(&env, "aaa", 200);
+    aaa["open"]["before"] = json!([{"request": "build the site"}]);
+    env.save_record("aaa", &aaa);
+    let t = env.write("b.jsonl", &[typed("take over aaa")]);
+    env.prompt("bbb", &t, "take over aaa");
+    let mut bbb = env.record("bbb");
+    bbb["open"]["before"] = json!([{"request": "tidy the docs"}]);
+    env.save_record("bbb", &bbb);
+
+    let by = [("CLAUDE_CODE_SESSION_ID", "bbb")];
+    assert_eq!(command(&env, &["--take", "aaa"], &by).code, 0);
+    env.cut_off("bbb", &t);
+
+    let by = [("CLAUDE_CODE_SESSION_ID", "ccc")];
+    let out = command(&env, &["--open", "--json"], &by);
+    let all: Value = serde_json::from_str(&out.stdout).unwrap();
+    let left = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["session"] == "bbb");
+    assert_eq!(
+        left.unwrap()["open"]["before"],
+        json!([
+            {"request": "build the site"},
+            {"request": "add a login page", "progress": "Wrote the form."},
+            {"request": "tidy the docs"},
+        ])
+    );
+}
+
+#[test]
+fn a_taker_with_no_turn_on_record_still_takes() {
+    let env = Env::new();
+    cut(&env, "aaa", 200);
+
+    let out = command(
+        &env,
+        &["--take", "aaa"],
+        &[("CLAUDE_CODE_SESSION_ID", "bbb")],
+    );
+
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(!env.record_path("bbb").exists());
+}
