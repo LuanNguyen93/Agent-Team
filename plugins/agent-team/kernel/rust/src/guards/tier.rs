@@ -39,7 +39,9 @@ pub fn check(p: &Payload, state: Option<&State>) -> Option<String> {
         .filter(|s| s.offset <= len)
         .unwrap_or_default();
     let before = scan.offset;
-    scan.offset = records_from(transcript, before, |r| scan_record(&mut scan, r))?;
+    // Tool results are the bulk of the file and never matter here.
+    let wanted = |l: &str| l.contains("\"tool_use\"") || l.contains("\"text\"");
+    scan.offset = records_from(transcript, before, wanted, |r| scan_record(&mut scan, r))?;
     if scan.offset != before {
         state.write(&name, &scan.format());
     }

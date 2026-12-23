@@ -14,7 +14,8 @@ pub mod state;
 pub mod transcript;
 
 use guards::{
-    attribution, budget, capture, delegation, file_length, heavy_load, recall, subagent, tier,
+    attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
+    recall, subagent, tier,
 };
 use payload::Payload;
 use state::State;
@@ -31,6 +32,7 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
     let state = state.as_ref();
     let context_guards = !env_flag("AGENT_TEAM_SKIP_CONTEXT_GUARD");
     let brain = !env_flag("AGENT_TEAM_SKIP_BRAIN");
+    let handoffs = !env_flag("AGENT_TEAM_SKIP_HANDOFF");
     match event {
         "PreToolUse" => pre_tool(p, state, context_guards, brain),
         "PostToolUse" => {
@@ -57,11 +59,23 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
             if brain {
                 notes.extend(recall::on_prompt(p, state));
             }
+            if handoffs {
+                notes.extend(handoff_notes::on_prompt(p, state));
+            }
             if notes.is_empty() {
                 return Answer::Silent;
             }
             // Plain stdout is the documented delivery for this event only.
             Answer::Say(notes.join("\n\n") + "\n")
+        }
+        "SessionStart" if handoffs => match handoff_notes::on_start(p, state) {
+            Some(note) => Answer::Say(note + "\n"),
+            None => Answer::Silent,
+        },
+        // Never says or blocks anything: it only leaves a record.
+        "Stop" if handoffs => {
+            handoff::on_stop(p);
+            Answer::Silent
         }
         _ => Answer::Silent,
     }
@@ -102,6 +116,11 @@ fn envelope(event: &str, notes: &[String]) -> Answer {
             "hookEventName": event, "additionalContext": notes.join("\n\n")}})
         .to_string(),
     )
+}
+
+/// `handoff [--json]`: what recent sessions on this project did.
+pub fn handoff_command(args: &[String]) -> String {
+    handoff_notes::command(args)
 }
 
 /// `recall [--json] <words>`: the same lookup for a person, or an agent whose

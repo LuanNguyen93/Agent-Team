@@ -85,7 +85,12 @@ pub fn first_user_text(path: &Path) -> Option<String> {
 /// Feeds every complete record from byte `offset` on to `each`, and returns
 /// the offset to resume from. A trailing line without its newline is still
 /// being written and is left for the next call.
-pub fn records_from(path: &Path, offset: u64, mut each: impl FnMut(&Value)) -> Option<u64> {
+pub fn records_from(
+    path: &Path,
+    offset: u64,
+    wanted: impl Fn(&str) -> bool,
+    mut each: impl FnMut(&Value),
+) -> Option<u64> {
     let mut file = File::open(path).ok()?;
     file.seek(SeekFrom::Start(offset)).ok()?;
     let mut reader = BufReader::new(file);
@@ -98,10 +103,8 @@ pub fn records_from(path: &Path, offset: u64, mut each: impl FnMut(&Value)) -> O
             return Some(at);
         }
         at += n as u64;
-        // Tool results are the bulk of the file and never matter here.
-        let wanted = std::str::from_utf8(&line)
-            .is_ok_and(|l| l.contains("\"tool_use\"") || l.contains("\"text\""));
-        if wanted {
+        // `wanted` spares parsing the bulk of the file.
+        if std::str::from_utf8(&line).is_ok_and(&wanted) {
             if let Ok(record) = serde_json::from_slice(&line) {
                 each(&record);
             }

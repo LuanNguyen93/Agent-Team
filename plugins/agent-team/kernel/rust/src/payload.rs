@@ -30,6 +30,14 @@ impl Payload {
         self.root["tool_input"][name].as_bool().unwrap_or(false)
     }
 
+    pub fn cwd(&self) -> &str {
+        self.field("cwd")
+    }
+
+    pub fn last_reply(&self) -> &str {
+        self.field("last_assistant_message")
+    }
+
     pub fn prompt(&self) -> &str {
         self.field("prompt")
     }

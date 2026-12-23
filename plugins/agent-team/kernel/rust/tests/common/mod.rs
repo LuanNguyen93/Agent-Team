@@ -109,6 +109,7 @@ impl Env {
             "AGENT_TEAM_SUBAGENT_GROWTH",
             "AGENT_TEAM_MAX_FILE_LINES",
             "AGENT_TEAM_SKIP_BRAIN",
+            "AGENT_TEAM_SKIP_HANDOFF",
             "OBSIDIAN_VAULT_PATH",
             "CLAUDE_PLUGIN_ROOT",
         ] {
