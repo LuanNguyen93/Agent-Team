@@ -1,7 +1,7 @@
 //! Antigravity's turns: the same record as Claude's, read from its transcript.
 //! Nothing here is part of the answer.
 
-use super::handoff::Log;
+use super::handoff::{Log, Said};
 use super::open_turn;
 use crate::payload::Payload;
 use crate::transcript::records_from;
@@ -26,9 +26,17 @@ fn transcript_of(raw: &Value) -> Option<&Path> {
 }
 
 /// `p` is the call under Claude's names, `raw` the payload as it arrived. Only
-/// a root conversation with nothing left running has finished a turn.
+/// a root conversation with nothing left running has finished a turn; a cut-off
+/// one is over whatever is running.
 pub fn on_stop(p: &Payload, raw: &Value) {
-    if p.agent_id().is_none() && raw["fullyIdle"] == true && crate::Switches::read().handoffs {
+    if p.agent_id().is_some() || !crate::Switches::read().handoffs {
+        return;
+    }
+    // Such as ERROR or MAX_INVOCATIONS, perhaps behind a prefix.
+    let reason = raw["terminationReason"].as_str().unwrap_or("");
+    if reason.contains("ERROR") || reason.contains("MAX_") {
+        cut_off(p, transcript_of(raw), reason);
+    } else if raw["fullyIdle"] == true {
         record(p, transcript_of(raw));
     }
 }
@@ -36,36 +44,70 @@ pub fn on_stop(p: &Payload, raw: &Value) {
 fn record(p: &Payload, transcript: Option<&Path>) -> Option<()> {
     let log = Log::open(p)?;
     let mut said = log.said();
-    let mut reply = String::new();
-    let mut asked = false;
-    if let Some(transcript) = transcript {
-        said.rewind_if_replaced(transcript);
-        // Tool results are the bulk of the file and are neither.
-        let wanted = |l: &str| l.contains("\"USER_INPUT\"") || l.contains("\"PLANNER_RESPONSE\"");
-        let read = records_from(transcript, said.offset, wanted, |r| {
-            let content = r["content"].as_str().unwrap_or("");
-            match r["type"].as_str() {
-                Some("USER_INPUT") => {
-                    if let Some(request) = request(content) {
-                        said.ask(request);
-                        // What came before answered an earlier request.
-                        reply.clear();
-                        asked = true;
-                    }
-                }
-                Some("PLANNER_RESPONSE") if !content.trim().is_empty() => {
-                    content.clone_into(&mut reply);
-                }
-                _ => {}
-            }
-        });
-        said.offset = read.unwrap_or(said.offset);
-    }
+    let read = read_new(transcript, &mut said);
+    let mut reply = read.reply;
     // The old reply does not answer a new request.
-    if reply.is_empty() && !asked {
-        reply = log.old["reply"].as_str().unwrap_or("").to_string();
+    if reply.is_empty() && read.request.is_none() {
+        reply = old_reply(&log);
     }
     log.save(p, said, &reply, transcript, Some(HARNESS), None)
+}
+
+fn cut_off(p: &Payload, transcript: Option<&Path>, why: &str) -> Option<()> {
+    let log = Log::open(p)?;
+    let mut said = log.said();
+    let read = read_new(transcript, &mut said);
+    // What started the turn, not something typed while it ran.
+    let started = log.old["open"]["request"].as_str().map(str::to_string);
+    let request = started
+        .or(read.request)
+        .or_else(|| said.latest().map(str::to_string))?;
+    let open = open_turn::stopped(&log.old, &request, why, &read.reply);
+    let reply = old_reply(&log);
+    log.save(p, said, &reply, transcript, Some(HARNESS), Some(open))
+}
+
+fn old_reply(log: &Log) -> String {
+    log.old["reply"].as_str().unwrap_or("").to_string()
+}
+
+/// What the part of the transcript not yet read holds.
+#[derive(Default)]
+struct New {
+    /// The last thing typed.
+    request: Option<String>,
+    /// The last thing the model said after it.
+    reply: String,
+}
+
+/// Adds what was typed since the last read to `said`.
+fn read_new(transcript: Option<&Path>, said: &mut Said) -> New {
+    let mut new = New::default();
+    let Some(transcript) = transcript else {
+        return new;
+    };
+    said.rewind_if_replaced(transcript);
+    // Tool results are the bulk of the file and are neither.
+    let wanted = |l: &str| l.contains("\"USER_INPUT\"") || l.contains("\"PLANNER_RESPONSE\"");
+    let read = records_from(transcript, said.offset, wanted, |r| {
+        let content = r["content"].as_str().unwrap_or("");
+        match r["type"].as_str() {
+            Some("USER_INPUT") => {
+                if let Some(request) = request(content) {
+                    said.ask(request);
+                    // What came before answered an earlier request.
+                    new.reply.clear();
+                    new.request = Some(request.to_string());
+                }
+            }
+            Some("PLANNER_RESPONSE") if !content.trim().is_empty() => {
+                content.clone_into(&mut new.reply);
+            }
+            _ => {}
+        }
+    });
+    said.offset = read.unwrap_or(said.offset);
+    new
 }
 
 /// What the person typed, without the metadata blocks around it.

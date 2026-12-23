@@ -65,16 +65,24 @@ fn cut_off(p: &Payload) -> Option<()> {
     let request = started
         .or(turn.request)
         .or_else(|| said.latest().map(str::to_string))?;
-    let mut open = json!({
-        "request": clip(&request, REQUEST_CHARS),
-        "at": log.old["open"]["at"].as_u64().unwrap_or_else(now),
-        "why": Some(p.error()).filter(|e| !e.is_empty()).unwrap_or("unknown"),
-        // The harness's error text, not a reply of the model's.
-        "said": clip(p.last_reply(), SAID_CHARS),
-    });
-    if !turn.progress.is_empty() {
-        open["progress"] = json!(clip(&turn.progress, PROGRESS_CHARS));
-    }
+    let why = Some(p.error()).filter(|e| !e.is_empty());
+    let why = why.unwrap_or("unknown");
+    let mut open = stopped(&log.old, &request, why, &turn.progress);
+    // The harness's error text, not a reply of the model's.
+    open["said"] = json!(clip(p.last_reply(), SAID_CHARS));
     let reply = log.old["reply"].as_str().unwrap_or("").to_string();
     log.save(p, said, &reply, p.transcript(), None, Some(open))
+}
+
+/// The `open` of a turn that was cut off, in either harness.
+pub(super) fn stopped(old: &Value, request: &str, why: &str, progress: &str) -> Value {
+    let mut open = json!({
+        "request": clip(request, REQUEST_CHARS),
+        "at": old["open"]["at"].as_u64().unwrap_or_else(now),
+        "why": why,
+    });
+    if !progress.is_empty() {
+        open["progress"] = json!(clip(progress, PROGRESS_CHARS));
+    }
+    open
 }

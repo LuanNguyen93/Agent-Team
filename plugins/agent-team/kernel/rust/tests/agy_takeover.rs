@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::agy::{CHILD, ROOT};
+use common::agy::{asked, said, CHILD, ROOT};
 use common::turns::now;
 use common::Env;
 use serde_json::{json, Value};
@@ -66,4 +66,71 @@ fn a_later_call_a_subagent_and_the_skip_flag_record_no_turn() {
 
     assert!(!env.state("handoff").exists());
     assert!(!fs::exists(env.record_path(CHILD)).unwrap());
+}
+
+fn stop(env: &Env, t: &Path, reason: &str, idle: bool) {
+    let p = env.payload(
+        ROOT,
+        json!({"transcriptPath": t, "fullyIdle": idle, "terminationReason": reason}),
+    );
+    assert_eq!(env.answer("Stop", &p), json!({}));
+}
+
+#[test]
+fn a_cut_off_turn_says_why_and_how_far_it_got() {
+    for reason in [
+        "ERROR",
+        "MAX_INVOCATIONS",
+        "TERMINATION_REASON_MAX_TOKEN_BUDGET_EXCEEDED",
+    ] {
+        let env = Env::new();
+        let t = env.write("t.jsonl", &[asked("one"), said("did one")]);
+        stop(&env, &t, "NO_TOOL_CALL", true);
+        turn(&env, &t, "two");
+        let mut started = env.record(ROOT);
+        started["open"]["at"] = json!(1_000);
+        env.save_record(ROOT, &started);
+        env.append(&t, &[asked("two"), said("Reading."), said("Half done.")]);
+
+        // Cut off with work still running counts too.
+        stop(&env, &t, reason, false);
+
+        let r = env.record(ROOT);
+        assert_eq!(
+            r["open"],
+            json!({"request": "two", "at": 1_000, "why": reason, "progress": "Half done."})
+        );
+        assert_eq!(r["requests"], json!(["one", "two"]));
+        assert_eq!(r["reply"], "did one");
+        assert_eq!(r["harness"], "antigravity");
+    }
+}
+
+#[test]
+fn a_first_turn_cut_off_with_no_record_and_one_with_nothing_asked() {
+    let env = Env::new();
+    let empty = env.write("e.jsonl", &[]);
+    stop(&env, &empty, "ERROR", true);
+    assert!(!env.record_path(ROOT).exists());
+
+    let t = env.write("t.jsonl", &[asked("build it")]);
+    stop(&env, &t, "ERROR", true);
+
+    let r = env.record(ROOT);
+    assert_eq!(r["open"]["request"], "build it");
+    assert!(r["open"].get("progress").is_none(), "{r}");
+    assert_eq!(r["reply"], "");
+}
+
+#[test]
+fn cancelling_ends_the_turn_like_any_other() {
+    let env = Env::new();
+    let t = env.write("t.jsonl", &[asked("go"), said("stopped here")]);
+    turn(&env, &t, "go");
+
+    stop(&env, &t, "USER_CANCELED", true);
+
+    let r = env.record(ROOT);
+    assert!(r.get("open").is_none(), "{r}");
+    assert_eq!(r["reply"], "stopped here");
 }
