@@ -168,3 +168,50 @@ fn only_what_the_person_typed_counts_as_a_request() {
         ])
     );
 }
+
+/// A linked worktree of `env.proj`, whose `commondir` holds `common`.
+fn worktree(env: &Env, common: &str) -> PathBuf {
+    let tree = env.root.join("wt");
+    let git = env.proj.join(".git/worktrees/wt");
+    fs::create_dir_all(&tree).unwrap();
+    fs::create_dir_all(&git).unwrap();
+    fs::write(tree.join(".git"), format!("gitdir: {}\n", git.display())).unwrap();
+    fs::write(git.join("HEAD"), "ref: refs/heads/feat/tree\n").unwrap();
+    fs::write(git.join("commondir"), format!("{common}\n")).unwrap();
+    fs::write(env.proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    tree
+}
+
+#[test]
+fn a_linked_worktree_records_in_the_common_git_directory_with_its_own_branch() {
+    for absolute in [false, true] {
+        let env = Env::new();
+        let common = match absolute {
+            true => env.proj.join(".git").display().to_string(),
+            false => "../..".to_string(),
+        };
+        let tree = worktree(&env, &common);
+        let t = env.write("a.jsonl", &[typed("go")]);
+
+        let payload = stop("aaa", &t, "ok").to_string();
+        env.run_raw("Stop", &payload, &[], &tree);
+
+        assert_eq!(record(&env, "aaa")["branch"], "feat/tree");
+    }
+}
+
+#[test]
+fn a_path_written_by_the_other_side_of_the_machine_is_translated() {
+    use agent_team_hook::state::foreign_path;
+    let linux = |p| foreign_path(p, false);
+    let windows = |p| foreign_path(p, true);
+
+    assert_eq!(linux("D:/a b/.git").as_deref(), Some("/mnt/d/a b/.git"));
+    assert_eq!(linux(r"C:\x\y").as_deref(), Some("/mnt/c/x/y"));
+    assert_eq!(windows("/mnt/d/a b/.git").as_deref(), Some(r"D:\a b\.git"));
+    assert_eq!(windows("/mnt/d").as_deref(), Some("D:\\"));
+    for native in ["/home/x", "../..", "/mnt/data/x", "D:relative", ""] {
+        assert_eq!(linux(native), None, "{native}");
+        assert_eq!(windows(native), None, "{native}");
+    }
+}

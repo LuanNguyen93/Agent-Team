@@ -123,9 +123,52 @@ pub(crate) fn git_dir(root: &Path) -> Option<PathBuf> {
         }
         // A worktree or submodule: `.git` is a file naming the real directory.
         if let Ok(link) = fs::read_to_string(&dot) {
-            let target = dir.join(link.strip_prefix("gitdir:")?.trim());
-            return target.is_dir().then_some(target);
+            return named_dir(dir, link.strip_prefix("gitdir:")?);
         }
     }
     None
+}
+
+/// The git directory all checkouts share: a linked worktree's own directory
+/// names it in `commondir`.
+pub(crate) fn common_dir(git: &Path) -> PathBuf {
+    fs::read_to_string(git.join("commondir"))
+        .ok()
+        .and_then(|c| named_dir(git, &c))
+        .unwrap_or_else(|| git.to_path_buf())
+}
+
+/// The directory git `written` down, relative to `base` or absolute, possibly
+/// by the git on the other side of the same machine.
+fn named_dir(base: &Path, written: &str) -> Option<PathBuf> {
+    let written = written.trim();
+    let literal = base.join(written);
+    if literal.is_dir() {
+        return Some(literal);
+    }
+    foreign_path(written, cfg!(windows))
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+}
+
+/// Windows and WSL name one drive `D:\x` and `/mnt/d/x`. Turns the form
+/// written by one into the form the other reads; `windows` says who is reading.
+pub fn foreign_path(path: &str, windows: bool) -> Option<String> {
+    if windows {
+        let mut rest = path.strip_prefix("/mnt/")?.chars();
+        let drive = rest.next().filter(char::is_ascii_alphabetic)?;
+        let rest = rest.as_str();
+        let rest = if rest.is_empty() { "/" } else { rest };
+        return rest.starts_with('/').then(|| {
+            let drive = drive.to_ascii_uppercase();
+            format!("{drive}:{}", rest.replace('/', "\\"))
+        });
+    }
+    let mut chars = path.chars();
+    let drive = chars.next().filter(char::is_ascii_alphabetic)?;
+    let rest = chars.as_str().strip_prefix(':')?;
+    rest.starts_with(['/', '\\']).then(|| {
+        let drive = drive.to_ascii_lowercase();
+        format!("/mnt/{drive}{}", rest.replace('\\', "/"))
+    })
 }

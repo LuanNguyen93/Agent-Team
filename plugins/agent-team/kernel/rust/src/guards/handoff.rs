@@ -3,7 +3,7 @@
 //! be told what it did without anyone explaining it again (docs/adr/0011).
 
 use crate::payload::Payload;
-use crate::state::{git_dir, State};
+use crate::state::{common_dir, git_dir, State};
 use crate::transcript::records_from;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ const REPLY_CHARS: usize = 1500;
 /// Where this project's records are, and the git directory of this checkout.
 fn locate() -> Option<(PathBuf, PathBuf)> {
     let git = git_dir(&crate::project_root()?)?;
-    Some((git.join("agent-team").join("handoff"), git))
+    Some((common_dir(&git).join("agent-team").join("handoff"), git))
 }
 
 /// A session id names a file, so anything else is refused.
