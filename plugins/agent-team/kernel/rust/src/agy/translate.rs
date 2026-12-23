@@ -1,5 +1,6 @@
 //! An Antigravity payload under Claude's names.
 
+use super::outcome::{self, Outcome};
 use crate::payload::Payload;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -16,8 +17,7 @@ pub struct Call {
     pub payload: Payload,
     /// Who the notes are for: the root conversation or one of its subagents.
     pub conversation: String,
-    /// The tool reported an error.
-    pub failed: bool,
+    pub outcome: Outcome,
 }
 
 impl Call {
@@ -36,10 +36,22 @@ impl Call {
         set_project(raw, cwd);
         let tool = &raw["toolCall"];
         let args = &tool["args"];
+        let error = text("error").unwrap_or("");
+        let mut outcome = match error {
+            "" => Outcome::Passed,
+            _ => Outcome::Failed,
+        };
         match tool["name"].as_str() {
             Some("run_command") => {
                 fields["tool_name"] = json!("Bash");
                 fields["tool_input"] = json!({"command": args["CommandLine"]});
+                let result = text("result").unwrap_or("");
+                outcome = outcome::of_command(result, error);
+                if outcome == Outcome::Failed {
+                    fields["error"] = json!(format!("{error}\n{result}").trim());
+                } else {
+                    fields["tool_response"] = json!({"stdout": result});
+                }
             }
             Some(name) if EDIT_TOOLS.contains(&name) => {
                 let file = args["Path"].as_str().or(args["TargetFile"].as_str())?;
@@ -51,7 +63,7 @@ impl Call {
         Some(Call {
             payload: Payload::parse(fields.to_string().as_bytes())?,
             conversation: conversation.to_string(),
-            failed: text("error").is_some(),
+            outcome,
         })
     }
 }

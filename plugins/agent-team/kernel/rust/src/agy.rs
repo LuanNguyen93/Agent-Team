@@ -6,11 +6,13 @@
 //! Its tool events cannot add context, so their notes wait in `queue` for the
 //! conversation's next model call.
 
+mod outcome;
 mod queue;
 mod translate;
 
 use crate::guards::{attribution, prune, touched};
 use crate::state::State;
+use outcome::Outcome;
 use queue::Queue;
 use serde_json::{json, Value};
 use translate::Call;
@@ -51,13 +53,14 @@ fn post_tool(call: &Call) -> Option<Value> {
     let state = State::locate();
     let state = state.as_ref();
     let on = crate::Switches::read();
-    if !call.failed {
-        later(
-            state,
-            call,
-            crate::tool_passed(&call.payload, state, on).into_iter(),
-        );
-    }
+    let notes = match call.outcome {
+        Outcome::Passed => crate::tool_passed(&call.payload, state, on),
+        Outcome::Failed if on.brain && call.payload.tool() == "Bash" => {
+            crate::command_failed(&call.payload, state)
+        }
+        _ => Vec::new(),
+    };
+    later(state, call, notes.into_iter());
     None
 }
 
