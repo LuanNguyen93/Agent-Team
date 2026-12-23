@@ -20,13 +20,13 @@ jobs:
     strategy:
       matrix:
         include:
-          - { triple: x86_64-pc-windows-msvc, os: windows-latest, exe: .exe, native: true }
-          - { triple: x86_64-apple-darwin, os: macos-latest, native: true }
-          - { triple: aarch64-apple-darwin, os: macos-latest, native: true }
-          - { triple: x86_64-unknown-linux-musl, os: ubuntu-latest, linker: rust-lld, native: true }
-          # Cross-compiled and never run, as ADR-0002 accepts for this triple.
-          - { triple: aarch64-unknown-linux-musl, os: ubuntu-latest, linker: rust-lld, native: false }
+          - { os: windows-latest, triples: x86_64-pc-windows-msvc, exe: .exe }
+          # One job for both: Apple runners are scarce, and Rosetta runs the
+          # Intel build on the Apple Silicon machine.
+          - { os: macos-latest, triples: aarch64-apple-darwin x86_64-apple-darwin }
+          - { os: ubuntu-latest, triples: x86_64-unknown-linux-musl aarch64-unknown-linux-musl, linker: rust-lld }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     permissions:
       contents: read
     defaults:
@@ -34,6 +34,10 @@ jobs:
         shell: bash
         working-directory: plugins/agent-team/kernel/rust
     env:
+      TRIPLES: ${{ matrix.triples }}
+      EXE: ${{ matrix.exe }}
+      # Cross-compiled and never run, as ADR-0002 accepts for this triple.
+      NOT_RUN: aarch64-unknown-linux-musl
       # musl is fully static and self-contained, so rust-lld is all it needs.
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.linker }}
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.linker }}
@@ -43,39 +47,37 @@ jobs:
       # runs on every tool call on users' machines.
       - name: Install Rust
         run: |
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target ${{ matrix.triple }}
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
           rustup default stable
-      # The Apple Silicon runner executes the Intel build through Rosetta.
+          rustup target add $TRIPLES
       - name: Install Rosetta
-        if: matrix.triple == 'x86_64-apple-darwin'
+        if: runner.os == 'macOS'
         run: softwareupdate --install-rosetta --agree-to-license || true
       - name: fmt and clippy
         run: |
           cargo fmt --check
           cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        if: matrix.native
-        run: cargo test --locked --target ${{ matrix.triple }}
-      - name: Build
-        run: cargo build --locked --release --target ${{ matrix.triple }}
-      - name: Stage
+      - name: Test, build and stage each target
         run: |
           set -eu
-          mkdir -p dist
-          cp "target/${{ matrix.triple }}/release/agent-team-hook${{ matrix.exe }}" dist/
-          if [ "${{ matrix.native }}" = "true" ]; then
-            "./dist/agent-team-hook${{ matrix.exe }}" --build-info > dist/build-info.txt
-          fi
-      - name: Wiring test against this runner's own binary
-        if: matrix.native
-        working-directory: plugins/agent-team
-        run: |
-          set -eu
-          bash scripts/tests/hook.test.sh
-          AGENT_TEAM_HOOK_BIN="$PWD/kernel/rust/dist/agent-team-hook${{ matrix.exe }}" bash scripts/hook.sh --check
+          for triple in $TRIPLES; do
+            echo "::group::$triple"
+            [ "$triple" = "$NOT_RUN" ] || cargo test --locked --target "$triple"
+            cargo build --locked --release --target "$triple"
+            mkdir -p "dist/$triple"
+            bin="dist/$triple/agent-team-hook$EXE"
+            cp "target/$triple/release/agent-team-hook$EXE" "$bin"
+            if [ "$triple" != "$NOT_RUN" ]; then
+              "./$bin" --build-info > "dist/$triple/build-info.txt"
+              AGENT_TEAM_HOOK_BIN="$PWD/$bin" bash ../../scripts/hook.sh --check
+            fi
+            echo "::endgroup::"
+          done
+      - name: Wiring test
+        run: bash ../../scripts/tests/hook.test.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: hook-${{ matrix.triple }}
+          name: hook-${{ matrix.os }}
           path: plugins/agent-team/kernel/rust/dist
 
   publish:
@@ -99,6 +101,7 @@ jobs:
         if: steps.current.outputs.yes != 'true'
         with:
           pattern: hook-*
+          merge-multiple: true
           path: ${{ runner.temp }}/artifacts
       - name: Assemble bin/ and MANIFEST
         if: steps.current.outputs.yes != 'true'
@@ -108,9 +111,9 @@ jobs:
           src_hash="$(bash ../tui/check-binaries.sh --tui-root . --bin-name agent-team-hook --print-src-hash)"
           rm -rf bin
           mkdir -p bin
-          for dir in "$RUNNER_TEMP"/artifacts/hook-*; do
-            triple="${dir##*/hook-}"
-            if [ -f "$dir/build-info.txt" ] && ! grep -q "^srcHash: $src_hash" "$dir/build-info.txt"; then
+          for dir in "$RUNNER_TEMP"/artifacts/*; do
+            triple="${dir##*/}"
+            if [ "$triple" != aarch64-unknown-linux-musl ] && ! grep -q "^srcHash: $src_hash" "$dir/build-info.txt"; then
               echo "$triple was not built from this source ($src_hash):"
               cat "$dir/build-info.txt"
               exit 1
