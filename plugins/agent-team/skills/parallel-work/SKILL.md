@@ -35,8 +35,7 @@ lacks, and a search of your own checkout will not find it.
 
 ## While working
 
-**Keep branches short.** Every commit that lands elsewhere is a conflict you
-have not met yet.
+**Keep branches short.** Every commit that lands elsewhere is a conflict you have not met yet.
 
 **Files everyone edits** - string tables, route lists, startup files, numbered
 migrations - are where branches collide. Keep the edit there small and land it
@@ -55,7 +54,8 @@ it rather than work around it.
 stale branch says nothing about what will exist after the merge.
 
 ```bash
-git fetch origin && git merge <base>
+git fetch origin
+git merge <base>
 ```
 
 ## After the merge
