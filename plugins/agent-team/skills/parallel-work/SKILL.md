@@ -7,7 +7,8 @@ when_to_use: Starting a task in a repository where other sessions or worktrees m
 # Parallel work
 
 Other sessions change this repository while you work. `<base>` below is the
-integration branch: the one `worktree.sh new` reports as `Base:`.
+integration branch as `worktree.sh new` prints it after `Base:`, for example
+`origin/develop`.
 
 ## Before building
 
@@ -54,7 +55,7 @@ it rather than work around it.
 stale branch says nothing about what will exist after the merge.
 
 ```bash
-git fetch origin && git merge origin/<base>
+git fetch origin && git merge <base>
 ```
 
 ## After the merge
