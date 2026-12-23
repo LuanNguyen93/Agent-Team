@@ -51,7 +51,7 @@ fn record(p: &Payload, transcript: Option<&str>) -> Option<()> {
     if reply.is_empty() && !asked {
         reply = log.old["reply"].as_str().unwrap_or("").to_string();
     }
-    log.save(p, said, &reply, transcript, Some(HARNESS))
+    log.save(p, said, &reply, transcript, Some(HARNESS), None)
 }
 
 /// What the person typed, without the metadata blocks around it.

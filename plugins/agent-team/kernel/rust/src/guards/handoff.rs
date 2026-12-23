@@ -39,27 +39,58 @@ fn record(p: &Payload) -> Option<()> {
     let log = Log::open(p)?;
     let mut said = log.said();
     if let Some(transcript) = p.transcript() {
-        said.rewind_if_replaced(transcript);
-        let (mut scripted, mut asked) = (false, false);
-        // Tool results are the bulk of the file and hold no request.
-        let wanted = |l: &str| {
-            (l.contains("\"user\"") && !l.contains("\"tool_result\""))
-                || l.contains("\"queued_command\"")
-        };
-        let read = records_from(transcript, said.offset, wanted, |r| {
-            scripted |= is_scripted(r);
-            if let Some(request) = typed_request(r) {
-                said.ask(&request);
-                asked = true;
-            }
-        });
-        said.offset = read.unwrap_or(said.offset);
-        // A headless run would crowd out the person's own sessions.
-        if scripted && !asked {
-            return None;
-        }
+        read_turn(transcript, &mut said, false)?;
     }
-    log.save(p, said, p.last_reply(), p.transcript(), None)
+    log.save(p, said, p.last_reply(), p.transcript(), None, None)
+}
+
+/// What the part of a transcript not yet read holds.
+#[derive(Default)]
+pub(super) struct Turn {
+    /// The last thing typed, unclipped.
+    pub request: Option<String>,
+    /// The last thing the model said after it, when asked for.
+    pub progress: String,
+}
+
+/// Adds what was typed since the last read to `said`. None for a headless run,
+/// which would crowd out the person's own sessions.
+pub(super) fn read_turn(transcript: &Path, said: &mut Said, progress: bool) -> Option<Turn> {
+    said.rewind_if_replaced(transcript);
+    let mut scripted = false;
+    let mut turn = Turn::default();
+    // Tool results are the bulk of the file and hold neither.
+    let wanted = |l: &str| {
+        (l.contains("\"user\"") && !l.contains("\"tool_result\""))
+            || l.contains("\"queued_command\"")
+            || (progress && l.contains("\"assistant\""))
+    };
+    let read = records_from(transcript, said.offset, wanted, |r| {
+        scripted |= is_scripted(r);
+        if let Some(request) = typed_request(r) {
+            said.ask(&request);
+            turn.request = Some(request);
+            turn.progress.clear();
+        } else if let Some(text) = model_text(r).filter(|_| progress) {
+            turn.progress = text;
+        }
+    });
+    said.offset = read.unwrap_or(said.offset);
+    (!scripted || turn.request.is_some()).then_some(turn)
+}
+
+/// The words of the model's own turn. Not a subagent's, and not the error the
+/// harness writes in the model's name.
+fn model_text(r: &Value) -> Option<String> {
+    let flagged = ["isSidechain", "isApiErrorMessage"]
+        .iter()
+        .any(|flag| r[*flag] == true);
+    if flagged || r["type"] != "assistant" {
+        return None;
+    }
+    let blocks = r["message"]["content"].as_array()?;
+    let texts: Vec<_> = blocks.iter().filter_map(|b| b["text"].as_str()).collect();
+    Some(texts.join("\n")).filter(|t| !t.trim().is_empty())
 }
 
 /// What a session's transcript has said up to byte `offset`.
@@ -76,6 +107,10 @@ impl Said {
             self.offset = 0;
             self.requests.clear();
         }
+    }
+
+    pub fn latest(&self) -> Option<&str> {
+        self.requests.last().map(String::as_str)
     }
 
     pub fn ask(&mut self, request: &str) {
@@ -126,7 +161,8 @@ impl Log {
         }
     }
 
-    /// `harness` is left out of Claude's records.
+    /// `harness` is left out of Claude's records, and `open` once the turn
+    /// has ended.
     pub fn save(
         &self,
         p: &Payload,
@@ -134,8 +170,11 @@ impl Log {
         reply: &str,
         transcript: Option<&Path>,
         harness: Option<&str>,
+        open: Option<Value>,
     ) -> Option<()> {
-        if said.requests.is_empty() && reply.trim().is_empty() {
+        // An empty turn is still saved when it closes one that was open.
+        let nothing = said.requests.is_empty() && reply.trim().is_empty();
+        if nothing && open.is_none() && self.old["open"].is_null() {
             return None;
         }
         let mut body = json!({
@@ -152,6 +191,9 @@ impl Log {
         });
         if let Some(harness) = harness {
             body["harness"] = json!(harness);
+        }
+        if let Some(open) = open {
+            body["open"] = open;
         }
         prune(&self.dir);
         self.records
@@ -212,7 +254,6 @@ fn typed_request(r: &Value) -> Option<String> {
     if flagged || scripted || origin["kind"].as_str().is_some_and(|k| k != "human") {
         return None;
     }
-    let typed = |t: &&str| !INJECTED.iter().any(|tag| t.trim_start().starts_with(tag));
     let text = match content {
         Value::String(s) => Some(s.as_str()).filter(typed)?.to_string(),
         Value::Array(blocks) => {
@@ -221,6 +262,19 @@ fn typed_request(r: &Value) -> Option<String> {
         }
         _ => return None,
     };
+    request_of(&text)
+}
+
+/// Did a person write this block, rather than the harness in their name?
+fn typed(text: &&str) -> bool {
+    !INJECTED
+        .iter()
+        .any(|tag| text.trim_start().starts_with(tag))
+}
+
+/// The request in a typed text, if it holds one.
+pub(super) fn request_of(text: &str) -> Option<String> {
+    let text = Some(text).filter(typed)?.to_string();
     let text = slash_command(&text).unwrap_or(text);
     Some(text.trim().to_string()).filter(|t| !t.is_empty())
 }

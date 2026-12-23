@@ -16,7 +16,7 @@ pub mod transcript;
 
 use guards::{
     attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    prune, recall, stale, subagent, tier, touched,
+    open_turn, prune, recall, stale, subagent, tier, touched,
 };
 use payload::Payload;
 use state::State;
@@ -67,12 +67,19 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
                 notes.extend(budget::check(p, state));
             }
             notes.extend(prompted(p, state, on));
+            if on.handoffs {
+                open_turn::on_prompt(p);
+            }
             plain(&notes)
         }
         "SessionStart" => plain(&session_started(p, state, on)),
         // Never says or blocks anything: it only leaves a record.
         "Stop" if on.handoffs => {
             handoff::on_stop(p);
+            Answer::Silent
+        }
+        "StopFailure" if on.handoffs => {
+            open_turn::on_failure(p);
             Answer::Silent
         }
         _ => Answer::Silent,
