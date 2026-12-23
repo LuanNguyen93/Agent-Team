@@ -65,9 +65,8 @@ that it still holds in the current code before acting on it.
 every project reads, ideally a **private** git repository cloned on each machine:
 
 ```bash
-DISTILL="${CLAUDE_PLUGIN_ROOT}/skills/obsidian-second-brain/scripts/obsidian_distill.py"
-python3 "$DISTILL" --init-shared ~/second-brain        # once per machine
-python3 "$DISTILL" --vault docs/brain --promote lesson-<slug> --approved-by "<name>"
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/obsidian-second-brain/scripts/obsidian_distill.py" --init-shared ~/second-brain        # once per machine
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/obsidian-second-brain/scripts/obsidian_distill.py" --vault docs/brain --promote lesson-<slug> --approved-by "<name>"
 ```
 
 Only notes marked `status: approved` are recalled from it. **The user approves,

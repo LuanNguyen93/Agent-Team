@@ -192,6 +192,8 @@ bash ${CLAUDE_PLUGIN_ROOT}/scripts/run-gates.sh
   --draft
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sweep.py" . \
   --config x
+docker run x \
+  y
 ```
 Inline `${CLAUDE_PLUGIN_ROOT}/scripts/upgrade.sh --pull` and `"${CLAUDE_PLUGIN_ROOT}/scripts/pr-gather.sh"`.
 EOF
@@ -225,7 +227,10 @@ has "Windows: a bash-prefixed quoted call keeps its arguments" "$F" "$CALL/hook.
 has "Windows: a bash-prefixed unquoted call" "$F" "$CALL/run-gates.sh'"
 has "Windows: a continued call ends in a backtick" "$F" "$CALL/pr-create.sh' --repo . \`"
 has "Windows: so does its next line" "$F" "  --title \"t\" \`"
-has "Windows: a continued python call is left alone" "$F" "python3 \"$QDEST/scripts/sweep.py\" . \\"
+has "Windows: a continued python call ends in a backtick too" "$F" "python3 \"$QDEST/scripts/sweep.py\" . \`"
+has "Windows: a continuation of anything else stays" "$F" "docker run x \\"
+BAD="$(grep -nE '^(python3|uv run) .*\\\\$' "$QDEST"/skills/*/SKILL.md)"
+[ -z "$BAD" ] && ok "Windows: no skill keeps a python call PowerShell cannot continue" || nope "Windows: python calls" "$BAD"
 has "Windows: inline calls" "$F" "Inline \`$CALL/upgrade.sh' --pull\` and \`$CALL/pr-gather.sh'\`."
 has "Windows: a call in an agent body" "$QDEST/agents/planner.md" "Run \`$CALL/worktree.sh' list\`."
 
@@ -249,7 +254,7 @@ if [ -n "$PS" ] && echo 'a' | ps_errors | grep -q '^errors=0$'; then
   OUT="$(echo '"C:/x/worktree.sh" list' | ps_errors)"
   case "$OUT" in *errors=0) nope "$t" "$OUT" ;; *) ok "$t" ;; esac
   t="PowerShell parses every rewritten command"
-  OUT="$( { sed -n '/^```bash$/,/^```$/p' "$QDEST/skills/zz-calls/SKILL.md" | grep -v -e '^```' -e python3 -e '--config'
+  OUT="$( { sed -n '/^```bash$/,/^```$/p' "$QDEST/skills/zz-calls/SKILL.md" | grep -v -e '^```' -e docker -e '^  y$'
             grep -h -o "& '[^\`]*" "$QDEST/skills/zz-calls/SKILL.md"
             for s in parallel-work pr-create obsidian-second-brain product-launch pr upgrade; do
               grep -h -o "& '[^\`]*" "$QDEST/skills/$s/SKILL.md"

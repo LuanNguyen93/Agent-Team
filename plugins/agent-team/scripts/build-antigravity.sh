@@ -103,7 +103,8 @@ fi
 # A call of a .sh script also changes shape. On Windows, Antigravity runs
 # commands in PowerShell 5.1, where a quoted path followed by arguments is a
 # parse error and `bash` may be the WSL stub, so the call goes through this
-# plugin's bash.cmd and a trailing \ continuation becomes a backtick.
+# plugin's bash.cmd. A trailing \ of such a call or a Python one becomes a
+# backtick, which is how PowerShell continues a line.
 WINDOWS=0
 case "${OSTYPE:-}" in msys*|cygwin*|win32*) WINDOWS=1 ;; esac
 
@@ -150,6 +151,7 @@ bake_paths() { # stdin to stdout
         rest = substr(rest, at + length(root))
       }
       line = line rest
+      if (line ~ /^(python3|uv run) /) called = 1
       if (windows == "1" && (called || continued) && line ~ /\\\r?$/) {
         sub(/[ \t]*\\\r?$/, " `", line)
         continued = 1
@@ -241,7 +243,7 @@ find "$OUT/skills" -name SKILL.md -type f | while IFS= read -r f; do
   rewrite "$f" merge_description
 done
 find "$OUT/skills" -name '*.md' -type f | while IFS= read -r f; do
-  if grep -q 'CLAUDE_PLUGIN_ROOT' "$f"; then
+  if grep -qE 'CLAUDE_PLUGIN_ROOT|^(python3|uv run) ' "$f"; then
     rewrite "$f" bake_paths
   fi
 done
