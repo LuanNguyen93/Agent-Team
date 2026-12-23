@@ -68,6 +68,10 @@ What works there:
 What does not: the tier, delegation, context-budget and heavy-load guards, and
 the task-completion gate, are Claude Code only.
 
+On Windows the terminal sandbox stops Git Bash, which the plugin's scripts need.
+The agent is told to repeat such a call outside the sandbox, so expect an
+approval prompt for it.
+
 `CLAUDE.md` is not read there. Put personal rules in
 `~/.gemini/config/AGENTS.md` and project rules in `AGENTS.md`.
 
