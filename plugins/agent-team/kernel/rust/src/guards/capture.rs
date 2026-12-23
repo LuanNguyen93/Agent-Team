@@ -35,16 +35,13 @@ const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "pwsh", "powershell"];
 /// Run the command that follows them.
 const PREFIXES: [&str; 6] = ["sudo", "time", "env", "nice", "timeout", "exec"];
 /// Printed by common runners on failure, and not by a passing run.
-const FAILED: [&str; 7] = [
-    "FAILED",
-    "FAIL ",
+const FAILED: [&str; 5] = [
     "Failed!",
     "error:",
     "error[",
     "npm ERR!",
     "Traceback (most recent call last)",
 ];
-const PASSED: [&str; 6] = ["pass", "ok", "0 failed", "0 error", "succe", "finished"];
 
 pub fn failed(p: &Payload, state: Option<&State>) {
     if !p.interrupted() {
@@ -85,22 +82,33 @@ fn record(p: &Payload, state: Option<&State>, exit_ok: bool) -> Option<String> {
 }
 
 /// What the output says when the exit code belongs to another command, as in
-/// `cargo test | tail`. None when it does not say.
+/// `cargo test | tail`. None when it does not say: a run cut short by `head`
+/// can show passing tests, so only a summary counts as a pass.
 fn verdict(output: &str) -> Option<bool> {
-    let lower = output.to_lowercase();
-    let words: Vec<&str> = lower
+    let words: Vec<&str> = output
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .collect();
-    // "2 failed", "1 failing", "3 errors"
-    let counted = words.windows(2).any(|w| {
-        w[0].parse::<u64>().is_ok_and(|n| n > 0)
-            && matches!(w[1], "failed" | "failing" | "failures" | "error" | "errors")
+    let before = |i: usize| i.checked_sub(1).and_then(|b| words[b].parse::<u64>().ok());
+    let failed = words.iter().enumerate().any(|(i, w)| match *w {
+        "FAIL" | "FAILED" => before(i) != Some(0),
+        "failed" | "failing" | "failures" | "error" | "errors" => before(i).is_some_and(|n| n > 0),
+        _ => false,
     });
-    if counted || FAILED.iter().any(|m| output.contains(m)) {
+    if failed || FAILED.iter().any(|m| output.contains(m)) {
         return Some(false);
     }
-    PASSED.iter().any(|m| lower.contains(m)).then_some(true)
+    let summary = words.iter().any(|w| {
+        matches!(
+            w.to_lowercase().as_str(),
+            "passed" | "passing" | "succeeded"
+        )
+    });
+    // cargo's and go's own summaries.
+    let ok = output
+        .lines()
+        .any(|l| l.starts_with("test result: ok") || l.starts_with("ok "));
+    (summary || ok || output.lines().any(|l| l.starts_with("ok\t"))).then_some(true)
 }
 
 struct Check {
@@ -115,7 +123,7 @@ struct Check {
 /// success vouches for.
 fn last_check(command: &str) -> Option<Check> {
     let mut last = None;
-    for (words, followed_by) in commands(&without_heredocs(command)) {
+    for (words, followed_by) in commands(command) {
         if let Some(name) = check_name(&words) {
             last = Some(Check {
                 name,
@@ -131,90 +139,129 @@ fn last_check(command: &str) -> Option<Check> {
 
 #[derive(Clone, Copy)]
 enum Next {
+    /// `&&`: reached only on success.
     And,
+    /// `;` or a new line: matters only if something follows.
+    Then,
+    /// `|`, `||`, `&`: the exit code is no longer this command's.
     Other,
     End,
 }
 
-/// Splits a shell line into simple commands and what follows each. Quoted text
-/// stays one word, so a check that is only mentioned is not taken for a run.
-fn commands(line: &str) -> Vec<(Vec<String>, Next)> {
+/// Splits a shell script into simple commands and what follows each. Quoted
+/// text stays one word, and comments and heredoc bodies are dropped, so a check
+/// that is only mentioned is not taken for a run. Not a full parser: a line it
+/// misreads costs one missed reminder.
+fn commands(script: &str) -> Vec<(Vec<String>, Next)> {
+    let script = script.replace("\r\n", "\n").replace("\\\n", " ");
     let mut out: Vec<(Vec<String>, Next)> = Vec::new();
     let mut words: Vec<String> = Vec::new();
     let mut word = String::new();
-    let mut quote = None;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match (quote, c) {
-            (Some(q), c) if c == q => quote = None,
-            (Some(_), c) => word.push(c),
-            (None, '"' | '\'') => quote = Some(c),
+    let mut heredocs: Vec<String> = Vec::new();
+    let mut rest = script.as_str();
+    while let Some(c) = rest.chars().next() {
+        let after = &rest[c.len_utf8()..];
+        rest = after;
+        match c {
+            '"' | '\'' => {
+                let end = closing_quote(after, c);
+                word.push_str(&after[..end]);
+                rest = after.get(end + 1..).unwrap_or("");
+            }
+            '\\' if after.starts_with(['"', '\'', ' ', ';', '&', '|', '#', '(', ')']) => {
+                word.push_str(&after[..1]);
+                rest = &after[1..];
+            }
+            '#' if word.is_empty() => rest = &after[after.find('\n').unwrap_or(after.len())..],
+            // Arithmetic, where `<<` is a shift.
+            '(' if after.starts_with('(') => {
+                rest = after.split_once("))").map_or("", |(_, r)| r);
+            }
+            '(' | ')' => {}
+            '<' if after.starts_with("<<") => rest = &after[2..],
+            '<' if after.starts_with('<') => {
+                let spec = after[1..].trim_start_matches(['-', ' ', '"', '\'', '\\']);
+                let len = spec
+                    .find(|c: char| !c.is_alphanumeric() && c != '_')
+                    .unwrap_or(spec.len());
+                heredocs.push(spec[..len].to_string());
+                rest = spec[len..].trim_start_matches(['"', '\'']);
+            }
             // `2>&1` and `&>file` redirect; they do not end a command.
-            (None, '&') if word.ends_with('>') || chars.peek() == Some(&'>') => word.push(c),
-            (None, '&' | '|' | ';' | '\n') => {
-                let double = c != '\n' && chars.next_if_eq(&c).is_some();
+            '&' if word.ends_with('>') || after.starts_with('>') => word.push(c),
+            '&' | '|' | ';' | '\n' => {
+                let double = c != '\n' && after.starts_with(c);
+                if double {
+                    rest = &after[1..];
+                }
+                if c == '\n' {
+                    for end in heredocs.drain(..) {
+                        rest = after_heredoc(rest, &end);
+                    }
+                }
                 words.extend((!word.is_empty()).then(|| std::mem::take(&mut word)));
-                let next = if c == '&' && double {
-                    Next::And
-                } else {
-                    Next::Other
-                };
                 if !words.is_empty() {
+                    let next = match c {
+                        '&' if double => Next::And,
+                        ';' | '\n' => Next::Then,
+                        _ => Next::Other,
+                    };
                     out.push((std::mem::take(&mut words), next));
                 }
             }
-            (None, c) if c.is_whitespace() => {
+            c if c.is_whitespace() => {
                 words.extend((!word.is_empty()).then(|| std::mem::take(&mut word)));
             }
-            (None, c) => word.push(c),
+            c => word.push(c),
         }
     }
     words.extend((!word.is_empty()).then_some(word));
     if !words.is_empty() {
         out.push((words, Next::End));
-    } else if let Some(last) = out.last_mut() {
-        // A trailing newline or `;` ends nothing further.
-        if line.trim_end().ends_with(';') || line.ends_with('\n') {
-            last.1 = Next::End;
-        }
+    } else if let Some((_, next @ Next::Then)) = out.last_mut() {
+        *next = Next::End;
     }
     out
 }
 
-/// Drops heredoc bodies: they are data, and an apostrophe in one would read as
-/// an open quote.
-fn without_heredocs(command: &str) -> String {
-    let mut out = String::new();
-    let mut lines = command.lines();
-    while let Some(line) = lines.next() {
-        out.push_str(line);
-        out.push('\n');
-        let end: String = match line.split_once("<<") {
-            Some((_, rest)) => rest
-                .trim_start_matches(['-', ' ', '"', '\'', '\\'])
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect(),
-            None => continue,
-        };
-        if !end.is_empty() {
-            lines.by_ref().find(|l| l.trim() == end);
+/// Where the quote opened just before `text` closes. A backslash escapes only
+/// inside double quotes.
+fn closing_quote(text: &str, quote: char) -> usize {
+    let mut escaped = false;
+    for (i, c) in text.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' && quote == '"' {
+            escaped = true;
+        } else if c == quote {
+            return i;
         }
     }
-    out
+    text.len()
+}
+
+fn after_heredoc<'a>(body: &'a str, end: &str) -> &'a str {
+    let mut at = 0;
+    for line in body.split_inclusive('\n') {
+        at += line.len();
+        if line.trim() == end {
+            break;
+        }
+    }
+    &body[at..]
 }
 
 fn check_name(words: &[String]) -> Option<String> {
     let mut words = words
         .iter()
-        .map(|w| w.rsplit(['/', '\\']).next().unwrap_or(w))
-        .map(|w| w.trim_end_matches(".exe").trim_end_matches(".cmd"))
         // `CI=1 timeout 60 cargo test` runs cargo.
         .skip_while(|w| {
             w.contains('=')
-                || PREFIXES.contains(w)
+                || PREFIXES.contains(&w.as_str())
                 || w.starts_with(|c: char| c == '-' || c.is_ascii_digit())
-        });
+        })
+        .map(|w| w.rsplit(['/', '\\']).next().unwrap_or(w))
+        .map(|w| w.trim_end_matches(".exe").trim_end_matches(".cmd"));
     let program = words.next()?;
     let is_script =
         |w: &str| w.contains("test") && [".sh", ".ps1", ".py"].iter().any(|x| w.ends_with(x));

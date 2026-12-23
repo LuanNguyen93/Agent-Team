@@ -457,3 +457,67 @@ fn the_end_of_long_text_is_read_too() {
     let p = prompt(&format!("{} SchemaRepair initdb", "filler ".repeat(30_000)));
     assert!(!e.run(PROMPT, &p).silent());
 }
+
+#[test]
+fn a_check_is_found_however_the_line_is_written() {
+    for cmd in [
+        "CARGO_TARGET_DIR=/tmp/t cargo test",
+        "PYTHONPATH=src/lib pytest",
+        "# don't skip\ncargo test",
+        "cargo test # it's the slow one",
+        "echo \"a << b\"\ncargo test",
+        "echo $((1<<4))\ncargo test",
+        "cargo test \\\n  -- --nocapture",
+        "(cd api && cargo test)",
+        "cat > n.txt <<-'EOF'\n  don't; npm test\n  EOF\ncargo test",
+        "grep -c x <<< \"it's\"\ncargo test;\n",
+        "echo it\\'s\ncargo test",
+    ] {
+        let e = after_three_failures(cmd);
+        let ctx = e.run(POST, &passed(cmd)).context(POST);
+        assert!(ctx.contains("passes after 3 failures"), "{cmd}");
+    }
+}
+
+#[test]
+fn output_that_does_not_show_the_result_is_not_a_pass() {
+    for (cmd, out) in [
+        (
+            "cargo test 2>&1 | head -2",
+            "   Compiling tokio v1.40.0\n   Compiling token v1",
+        ),
+        (
+            "cargo test 2>&1 | grep Finished",
+            "    Finished `test` profile in 2s",
+        ),
+        ("cargo test 2>&1 | head -3", "test lookup ... ok"),
+        (
+            "go test ./... | tail -3",
+            "FAIL\texample.com/x\nok\texample.com/y",
+        ),
+        ("go test ./... | head -2", "--- FAIL: TestLookup\n token"),
+        ("cargo test &", ""),
+    ] {
+        let e = after_three_failures(cmd);
+        // Three clear failures first, whatever the shape of the command.
+        for _ in 0..3 {
+            e.run(FAIL, &failed(cmd, "2 failed"));
+        }
+        assert!(e.run(POST, &said(cmd, out)).silent(), "{cmd}: {out}");
+    }
+    for (cmd, out) in [
+        (
+            "cargo test | tail -1",
+            "test result: ok. 3 passed; 0 failed",
+        ),
+        ("go test ./... | tail -3", "ok  \texample.com/y\t0.1s"),
+        ("dotnet build | tail -3", "Build succeeded.\n    0 Error(s)"),
+        ("./run-tests.sh | tail -1", "3 PASSED, 0 FAILED"),
+    ] {
+        let e = Env::new();
+        for _ in 0..3 {
+            e.run(POST, &said(cmd, "2 failed"));
+        }
+        assert!(!e.run(POST, &said(cmd, out)).silent(), "{cmd}: {out}");
+    }
+}

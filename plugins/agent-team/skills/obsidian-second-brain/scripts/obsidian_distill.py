@@ -38,7 +38,9 @@ SECRETS = (
     ("password in a URL", r"\w://[^\s:/@]*:[^\s:/@<>${}]+@"),
     (
         "credential value",
-        r"(?i)(?:password|passwd|pwd|secret|token|credential|api[_-]?key|access[_-]?key)[\w-]*"
+        r"(?i)(?:password|passwd|pwd|secret|token|credential|api[_-]?key|access[_-]?key)"
+        # SECRET_KEY_BASE holds a secret; token_url and password_file do not.
+        r"(?:[_-]?(?:key|base|value|prod|production|staging|uat|dev|live|\d+))*"
         r"[\"']?\s*[=:]\s*[\"']?"
         # Code that reads or computes a value is not the value.
         r"(?!(?:process|os|env|config|settings|self|this)\.)(?![\w.]*\()"
@@ -208,13 +210,13 @@ def distill_note(
     if "[[00-MOC]]" not in norm_links:
         norm_links.insert(0, "[[00-MOC]]")
 
+    essence = "".join(f"> {line}\n" for line in summary.strip().splitlines())
     if os.path.isfile(note_path):
         with open(note_path, "r", encoding="utf-8") as fh:
             existing = fh.read()
         if re.search(r"^status:\s*approved", existing.partition("\n---\n")[0], re.M):
             raise ValueError(f"{note_id} is approved: change it in its own project and promote it again")
         # The essence is the line recall shows, so a correction has to reach it.
-        essence = "".join(f"> {line}\n" for line in summary.strip().splitlines())
         existing = re.sub(
             r"^> \[!abstract\].*\n(?:>.*\n)*", lambda _: f"> [!abstract] Essence\n{essence}", existing, count=1, flags=re.M
         )
@@ -262,7 +264,7 @@ def distill_note(
             "---\n\n"
             f"# {title}\n\n"
             "> [!abstract] Essence\n"
-            f"> {summary.strip()}\n\n"
+            f"{essence}\n"
             "## Mechanism & Invariant\n\n"
             f"{details.strip() or summary.strip()}\n\n"
             + (f"{TRIED}\n\n" + "".join(f"- {t}\n" for t in tried) + "\n" if tried else "")

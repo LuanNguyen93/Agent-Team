@@ -199,6 +199,21 @@ class TestObsidianDistill(unittest.TestCase):
                      "git@github.com:org/repo", "http://localhost:8080/a@b", "the token expired after 3600 seconds"):
             secret(fine)
 
+    def test_settings_about_secrets_are_not_secrets(self):
+        for fine in ("tokenizer: bert-base-uncased-v2", "token_url: https://auth.example.com/oauth2/token",
+                     "password_file=/etc/app2/pw", "secret_name: prod-db-2"):
+            self.mod.refuse(fine, self.mod.SECRETS)
+        for leak in ("SECRET_KEY_BASE=ab12cd34ef56", "DB_PASSWORD_2: Hunter2Hunter2", "secretKey = \"ab12cd34ef56\""):
+            with self.assertRaises(ValueError, msg=leak):
+                self.mod.refuse(leak, self.mod.SECRETS)
+
+    def test_a_two_line_summary_is_replaced_whole(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIn("> one\n> two\n", read(self.lesson(tmp, summary="one\ntwo")))
+            text = read(self.lesson(tmp, summary="three"))
+            self.assertIn("Essence\n> three\n\n", text)
+            self.assertNotIn("> two", text)
+
     def test_personal_data_shapes(self):
         personal = lambda t: self.mod.refuse(t, self.mod.PERSONAL)
         for leak in ("a.b@example.com", "+1 415 555 2671", "415-555-2671", "(415) 555-2671", "0912.345.678", "+84 912 345 678"):
