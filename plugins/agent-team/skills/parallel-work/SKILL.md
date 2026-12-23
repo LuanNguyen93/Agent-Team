@@ -29,9 +29,6 @@ Stay there.
 "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh" handoff
 ```
 
-Work listed there as unfinished belongs to a session that was cut off. Take it
-over only when the person asks, with the `takeover` skill.
-
 **Search the default branch as well as `<base>` for the feature** before
 building it. The default branch can hold work that the integration branch
 lacks, and a search of your own checkout will not find it.
