@@ -57,6 +57,10 @@ OUT="$(printf '{}' | bash "$BARE/session-routing.sh")"
 case "$OUT" in *"guards are OFF"*) ok "session start reports guards that cannot run" ;; *) nope "session start reports guards that cannot run" "$OUT" ;; esac
 OUT="$(printf '{}' | AGENT_TEAM_HOOK_BIN="$TMP/stub" bash "$BARE/session-routing.sh")"
 case "$OUT" in *"guards are OFF"*) nope "session start is quiet when they can" "$OUT" ;; *workflow-router*) ok "session start is quiet when they can" ;; *) nope "session start is quiet when they can" "$OUT" ;; esac
+OUT="$(printf '{}' | AGENT_TEAM_NO_AUTOROUTE=1 bash "$BARE/session-routing.sh")"
+case "$OUT" in *workflow-router*) nope "the routing opt-out does not hide the warning" "$OUT" ;; *"guards are OFF"*) ok "the routing opt-out does not hide the warning" ;; *) nope "the routing opt-out does not hide the warning" "$OUT" ;; esac
+OUT="$(printf '{}' | AGENT_TEAM_NO_AUTOROUTE=1 AGENT_TEAM_HOOK_BIN="$TMP/stub" bash "$BARE/session-routing.sh")"
+check "the routing opt-out is silent when the kernel runs" "" "$OUT"
 OUT="$(printf '{"conversationId":"c"}' | bash "$BARE/session-routing.sh")"
 case "$OUT" in *"guards are OFF"*) nope "Antigravity, which has no kernel, is not warned" "$OUT" ;; *) ok "Antigravity, which has no kernel, is not warned" ;; esac
 

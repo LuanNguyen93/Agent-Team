@@ -39,10 +39,12 @@ jobs:
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.linker }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.triple }}
-          components: rustfmt, clippy
+      # The runner's own rustup, not a third-party action: what is built here
+      # runs on every tool call on users' machines.
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target ${{ matrix.triple }}
+          rustup default stable
       # The Apple Silicon runner executes the Intel build through Rosetta.
       - name: Install Rosetta
         if: matrix.triple == 'x86_64-apple-darwin'
@@ -84,11 +86,22 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # The build date is embedded, so a rebuild differs even when the source
+      # does not. Do not grow history for that.
+      - name: Are the committed binaries already current?
+        id: current
+        working-directory: plugins/agent-team/kernel
+        run: |
+          if bash ../tui/check-binaries.sh --tui-root . --bin-name agent-team-hook; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/download-artifact@v4
+        if: steps.current.outputs.yes != 'true'
         with:
           pattern: hook-*
           path: ${{ runner.temp }}/artifacts
       - name: Assemble bin/ and MANIFEST
+        if: steps.current.outputs.yes != 'true'
         working-directory: plugins/agent-team/kernel
         run: |
           set -eu
@@ -108,6 +121,7 @@ jobs:
           done
           bash ../tui/check-binaries.sh --tui-root . --bin-name agent-team-hook
       - name: Commit to this branch
+        if: steps.current.outputs.yes != 'true'
         run: |
           set -eu
           git config user.name "github-actions[bot]"

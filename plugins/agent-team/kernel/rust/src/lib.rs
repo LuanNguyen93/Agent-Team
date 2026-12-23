@@ -31,12 +31,12 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
         "PostToolUse" => {
             let mut notes = Vec::new();
             if context_guards {
-                notes.extend(budget::check(p, state, false));
+                notes.extend(budget::check(p, state));
             }
             notes.extend(file_length::check(p, state));
             envelope(event, &notes)
         }
-        "UserPromptSubmit" if context_guards => match budget::check(p, state, true) {
+        "UserPromptSubmit" if context_guards => match budget::check(p, state) {
             // Plain stdout is the documented delivery for this event only.
             Some(note) => Answer::Say(note + "\n"),
             None => Answer::Silent,

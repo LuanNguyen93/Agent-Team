@@ -1,5 +1,7 @@
 //! One-shot stamps and counters. They live in `<git dir>/agent-team`, not the
 //! working tree: nothing to gitignore, nothing for `git status` to trip over.
+//! A project without a usable git directory gets one under the user's own
+//! Claude directory, so the guards work there too.
 
 use std::fs;
 use std::io::Write;
@@ -14,9 +16,14 @@ impl State {
         let root = std::env::var_os("CLAUDE_PROJECT_DIR")
             .map(PathBuf::from)
             .or_else(|| std::env::current_dir().ok())?;
-        let dir = git_dir(&root)?.join("agent-team");
-        fs::create_dir_all(&dir).ok()?;
-        Some(State { dir })
+        [
+            git_dir(&root).map(|g| g.join("agent-team")),
+            user_dir(&root),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|dir| fs::create_dir_all(dir).is_ok())
+        .map(|dir| State { dir })
     }
 
     fn path(&self, name: &str) -> PathBuf {
@@ -75,6 +82,28 @@ impl State {
     pub fn remove(&self, name: &str) {
         let _ = fs::remove_file(self.path(name));
     }
+}
+
+fn user_dir(root: &Path) -> Option<PathBuf> {
+    let config = std::env::var_os("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+            Some(PathBuf::from(home).join(".claude"))
+        })?;
+    let project = fnv1a(&root.to_string_lossy());
+    Some(
+        config
+            .join("agent-team-state")
+            .join(format!("{project:016x}")),
+    )
+}
+
+/// Names a file after a path, which holds characters a file name cannot.
+pub(crate) fn fnv1a(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
 }
 
 /// `git rev-parse --absolute-git-dir` without spawning git.

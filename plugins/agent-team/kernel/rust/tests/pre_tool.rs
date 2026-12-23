@@ -100,11 +100,27 @@ fn heavy_load_blocks_once_per_tool_and_target_in_a_large_context() {
 }
 
 #[test]
-fn heavy_load_never_blocks_when_it_cannot_remember_having_warned() {
+fn guards_work_and_stay_one_shot_outside_a_git_repository() {
+    let e = Env::new();
+    let big = e.write("big.jsonl", &[usage(400_000)]);
+    let (a, b) = (e.root.join("nogit-a"), e.root.join("nogit-b"));
+    fs::create_dir_all(&a).unwrap();
+    fs::create_dir_all(&b).unwrap();
+    let p = call(&big, "Skill", json!({"skill": "s"})).to_string();
+    assert_eq!(e.run_raw(PRE, &p, &[], &a).code, 2);
+    assert!(e.run_raw(PRE, &p, &[], &a).silent());
+    assert_eq!(e.run_raw(PRE, &p, &[], &b).code, 2, "state is per project");
+    assert!(!a.join(".git").exists() && fs::read_dir(&a).unwrap().next().is_none());
+}
+
+#[test]
+fn a_guard_that_can_record_nothing_never_blocks() {
     let e = Env::new();
     let big = e.write("big.jsonl", &[usage(400_000)]);
     let nogit = e.root.join("nogit");
     fs::create_dir_all(&nogit).unwrap();
+    // A file where the state directory should go.
+    fs::write(e.root.join("home"), "").unwrap();
     let p = call(&big, "Skill", json!({"skill": "s"})).to_string();
     assert!(e.run_raw(PRE, &p, &[], &nogit).silent());
 }
@@ -342,18 +358,12 @@ fn a_block_wins_and_does_not_burn_the_nudge_it_suppressed() {
 // --- fail open --------------------------------------------------------------
 
 #[test]
-fn unreadable_input_and_missing_state_fail_open() {
+fn unreadable_input_fails_open() {
     let e = Env::new();
     for raw in ["not json", "", "[]", "{}", "{\"tool_name\": 7}"] {
         assert!(e.run_raw(PRE, raw, &[], &e.proj).silent(), "{raw}");
     }
     assert!(e.run_raw("NoSuchEvent", "{}", &[], &e.proj).silent());
-    let nogit = e.root.join("nogit");
-    fs::create_dir_all(&nogit).unwrap();
-    let t = e.write("t.jsonl", &announced("FEATURE", &[("Edit", 9)]));
-    for _ in 0..6 {
-        assert!(e.run_raw(PRE, &edit(&t).to_string(), &[], &nogit).silent());
-    }
 }
 
 #[test]

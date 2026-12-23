@@ -7,9 +7,7 @@ use crate::transcript::latest_size;
 
 const BAND: u64 = 50_000;
 
-/// `per_prompt` says how often this runs. With nowhere to record that it spoke,
-/// repeating once per prompt is still useful and once per tool call is noise.
-pub fn check(p: &Payload, state: Option<&State>, per_prompt: bool) -> Option<String> {
+pub fn check(p: &Payload, state: Option<&State>) -> Option<String> {
     // guards::subagent measures a subagent's own context.
     if p.agent_id().is_some() {
         return None;
@@ -19,9 +17,7 @@ pub fn check(p: &Payload, state: Option<&State>, per_prompt: bool) -> Option<Str
     if size < limit {
         return None;
     }
-    let Some(state) = state else {
-        return per_prompt.then(|| message(size, limit));
-    };
+    let state = state?;
     let stamp = format!("context-budget-band-{}", p.transcript_key());
     let band = (size / BAND).to_string();
     if state.read(&stamp).is_some_and(|b| b.trim() == band) || !state.write(&stamp, &band) {

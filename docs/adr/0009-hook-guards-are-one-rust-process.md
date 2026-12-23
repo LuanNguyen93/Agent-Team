@@ -29,7 +29,7 @@ node was missing they were silently off.
   stalls. Where no binary runs, `hook.sh --check` fails and session start says
   the guards are off.
 
-Two behaviours changed on purpose:
+Behaviours that changed on purpose:
 
 - **The subagent guard measures growth.** It fires at 60k added since the first
   request, or 150k total. The old rule was 100k total, but a subagent was
@@ -37,6 +37,12 @@ Two behaviours changed on purpose:
   stop, and the replacement dispatch paid the 66k again.
 - **The tier guard reads only assistant records.** The `workflow-router` skill
   contains an example announcement, so loading it used to count as one.
+- **The guards work outside git.** State goes to `~/.claude/agent-team-state/`
+  when there is no writable git directory. Before, most guards were silently off
+  there and the heavy-load guard blocked every attempt.
+- **An unknown size stays unknown.** With no `transcript_path`, or no transcript
+  for a subagent, the size guards stay silent instead of measuring some other
+  context. Zero-token records the harness writes itself are skipped.
 
 ## How binaries are produced
 
@@ -50,8 +56,9 @@ binaries that land after the version that needs them reach nobody.
 ## Consequences
 
 - A guard change needs a build on a `kernel-release/**` branch before it can
-  ship. `check-binaries.sh --tui-root ../kernel --bin-name agent-team-hook`
-  fails until it has one.
+  ship. `plugin-shipping.test.sh` fails until it has one. No pull request
+  workflow runs it, so merging before the binaries land would ship a version
+  with every guard off.
 - About 2.5 MB of binaries per kernel release, permanently in history.
 - `aarch64-unknown-linux-musl` is built but not run by CI, as in ADR-0002.
 - Antigravity keeps `commit-attribution-guard.sh` and `file-length-guard.sh`,

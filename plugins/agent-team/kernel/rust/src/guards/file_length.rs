@@ -4,7 +4,7 @@
 //! edition is scripts/file-length-guard.sh; keep the skip list in step.
 
 use crate::payload::Payload;
-use crate::state::State;
+use crate::state::{fnv1a, State};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -69,11 +69,4 @@ fn count_lines(path: &Path) -> Option<u64> {
         let n = buf.len();
         reader.consume(n);
     }
-}
-
-/// Paths hold characters a file name cannot, so the stamp carries a hash.
-fn fnv1a(s: &str) -> u64 {
-    s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
 }

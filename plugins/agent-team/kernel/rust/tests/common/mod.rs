@@ -86,6 +86,9 @@ impl Env {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_agent-team-hook"));
         cmd.arg(event)
             .env("CLAUDE_PROJECT_DIR", proj)
+            .env("HOME", self.root.join("home"))
+            .env("USERPROFILE", self.root.join("home"))
+            .env_remove("CLAUDE_CONFIG_DIR")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());

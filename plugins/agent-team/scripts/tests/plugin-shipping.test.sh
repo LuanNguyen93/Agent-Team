@@ -23,9 +23,23 @@ FAIL=0
 ok()   { PASS=$((PASS+1)); printf '  ok   %s\n' "$1"; }
 nope() { FAIL=$((FAIL+1)); printf '  FAIL %s\n     %s\n' "$1" "$2"; }
 
+# --- 0. the hook kernel ships, built from the source beside it --------------
+#
+# hooks.json has no fallback: without current binaries every guard is off, and
+# binaries added later under an installed version reach nobody (ADR-0009).
+t="hook kernel binaries are present and match their source"
+if OUT="$(bash "$PLUGIN_ROOT/tui/check-binaries.sh" --tui-root "$PLUGIN_ROOT/kernel" --bin-name agent-team-hook 2>&1)"; then
+  case "$OUT" in SKIPPED*) echo "  skip  $t ($OUT)" ;; *) ok "$t" ;; esac
+else
+  nope "$t" "$OUT
+     Push the change to a kernel-release/** branch to have CI build them."
+fi
+
 if ! command -v node >/dev/null 2>&1; then
-  echo "node not available - skipping plugin shipping tests"
-  exit 0
+  echo "node not available - skipping the remaining plugin shipping tests"
+  printf '\n%s passed, %s failed\n' "$PASS" "$FAIL"
+  [ "$FAIL" -eq 0 ]
+  exit
 fi
 
 # --- 1. every skill an agent names must exist on disk -----------------------

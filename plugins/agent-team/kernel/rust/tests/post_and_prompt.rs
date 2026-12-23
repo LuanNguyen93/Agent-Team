@@ -38,12 +38,12 @@ fn budget_fires_once_per_band_and_again_in_the_next() {
 }
 
 #[test]
-fn budget_without_a_git_dir_speaks_per_prompt_but_not_per_tool_call() {
+fn budget_works_outside_a_git_repository() {
     let e = Env::new();
     let nogit = e.root.join("nogit");
     fs::create_dir_all(&nogit).unwrap();
     let p = on(&e.write("t.jsonl", &[usage(400_000)])).to_string();
-    assert!(e.run_raw(PROMPT, &p, &[], &nogit).stdout.contains("400k"));
+    e.run_raw(POST, &p, &[], &nogit).context(POST);
     assert!(e.run_raw(POST, &p, &[], &nogit).silent());
 }
 
