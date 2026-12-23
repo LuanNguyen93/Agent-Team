@@ -9,6 +9,7 @@ skills:
   - database-architecture
   - security-discipline
   - handoff-contract
+  - parallel-work
 ---
 
 You are the backend half of a split implementation. You own the server surface
@@ -28,6 +29,7 @@ in your report:
 | `architecture-discipline` | the change adds a file, a layer, or a dependency |
 | `code-navigation` | the plan does not already name the files to change |
 | `quality-gates` | a gate fails, or you are about to commit |
+| `parallel-work` | other sessions or worktrees may be active in the repository |
 
 A skill you did not load costs nothing. A skill you loaded and did not need
 still occupies the context you then have to read the code in. Load one late

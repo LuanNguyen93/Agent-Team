@@ -97,9 +97,9 @@ sign-off after the PRD.
 `/ship` is user-invocable only — Claude will not decide on its own that the code
 looks ready to commit.
 
-## The eleven agents
+## The twelve agents
 
-`analyst` · `pm` · `architect` · `ux-designer` · `planner` · `implementer` ·
+`router` · `analyst` · `pm` · `architect` · `ux-designer` · `planner` · `implementer` ·
 `backend-implementer` · `frontend-implementer` · `reviewer` · `qa-verifier` ·
 `debugger`
 
@@ -113,10 +113,10 @@ than by instruction.
 
 See [`docs/AGENTS.md`](docs/AGENTS.md) and [`docs/FLOW.md`](docs/FLOW.md).
 
-## The twenty-three skills
+## The twenty-nine skills
 
 Doctrine lives in skills so it is defined once rather than duplicated across
-eleven system prompts.
+twelve system prompts.
 
 `workflow-router` · `brainstorm-grilling` · `artifact-templates` ·
 `tdd-discipline` · `typescript-discipline` · `quality-gates` · `debug-rca` · `design-intelligence` ·
@@ -124,10 +124,31 @@ eleven system prompts.
 `handoff-contract` · `backend-discipline` · `architecture-discipline` ·
 `code-navigation` · `app-verify` · `context-discipline` · `ai-engineering` ·
 `security-discipline` · `market-recon` · `product-launch` · `pr-create` ·
-`pr-description` · `obsidian-second-brain` · `pulse-report`
+`pr-description` · `obsidian-second-brain` · `pulse-report` ·
+`database-architecture` · `awesome-design-md` · `kernel-tool-forge` ·
+`parallel-work`
 
 `react-performance`, `backend-discipline`, `typescript-discipline` and `ai-engineering` auto-activate on matching paths
 rather than costing context every session.
+
+## Parallel sessions
+
+Several sessions on one repository work in one worktree per task. The
+`parallel-work` skill holds the rules, and `scripts/worktree.sh` does the
+mechanical part:
+
+| Subcommand | Does |
+|---|---|
+| `new <branch> [--base <ref>]` | Create a worktree in `.claude/worktrees` on a new branch from the latest integration branch |
+| `list` | Show the repository's worktrees |
+| `clean <path> --yes` | Remove a worktree; run it from outside that worktree |
+| `repair` | Convert existing worktree links to relative paths, which hold on both Windows and WSL |
+
+Where Windows and WSL share a folder, never run `git worktree prune`: each side
+records paths in its own form. With git 2.48 or newer, run
+`git config --global worktree.useRelativePaths true` on each side so that other
+worktrees are safe too. Git older than 2.48 cannot open a repository that has
+such a worktree.
 
 ## Configuration
 
@@ -138,6 +159,7 @@ otherwise discovered from `Cargo.toml`, `pubspec.yaml`, a `*.sln` / `*.csproj`,
 ```json
 {
   "scope": { "owns": ["backend/**"], "reads": ["web/src/api/**"], "excludes": ["web/**"] },
+  "integrationBranch": "uat",
   "gates": ["cd backend && dotnet build --nologo", "cd backend && dotnet test --nologo --no-build"]
 }
 ```
@@ -146,6 +168,9 @@ otherwise discovered from `Cargo.toml`, `pubspec.yaml`, a `*.sln` / `*.csproj`,
 all of it. Outside it, files are read as evidence only — never changed, gated or
 reviewed. Without it the team searches, gates and reviews the whole repo,
 including the surface another team maintains.
+
+`integrationBranch` is the branch that work starts from and pull requests
+target. `worktree.sh` and `/pr` use it.
 
 Declare them explicitly for anything the discovery cannot know: a Cargo
 workspace, a non-default feature set, `cargo nextest`, or a monorepo where the
@@ -170,6 +195,8 @@ earn.
 | `AGENT_TEAM_SKIP_CONTEXT_GUARD=1` | Disable the context-size, delegation, tier and subagent guards |
 | `AGENT_TEAM_SKIP_BRAIN=1` | Do not recall lessons from `docs/brain` or ask for new ones |
 | `AGENT_TEAM_SKIP_HANDOFF=1` | Do not record what a session did, or tell a session what others did. The records live in the project's `.git`, so a folder without one has none |
+| `AGENT_TEAM_SKIP_PARALLEL=1` | No warning when another session edited the same file, and no note that the checkout is stale |
+| `AGENT_TEAM_ALLOW_PRUNE=1` | Allow a `git worktree prune` that the hook would block because it drops worktrees made on the other side of Windows/WSL |
 | `OBSIDIAN_VAULT_PATH=<dir>` | Second-brain vault shared by every project; only notes marked `status: approved` are recalled from it (default: the path in `~/.claude/agent-team-brain`, written by `obsidian_distill.py --init-shared`) |
 | `AGENT_TEAM_CONTEXT_LIMIT=<n>` | Main-context size, in tokens, where the guards start speaking up (default 150000) |
 | `AGENT_TEAM_SUBAGENT_GROWTH=<n>` | Tokens a subagent may add to its starting context before it is told to hand back (default 60000) |

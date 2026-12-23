@@ -232,6 +232,19 @@ class PluginIntegrity(unittest.TestCase):
             self.assertIn("awesome-design-md", fm, agent_fn)
             self.assertIn("DESIGN.md", a_text, agent_fn)
 
+    def test_parallel_work_is_reachable_and_fits_the_listing(self):
+        fm, text = frontmatter(os.path.join(ROOT, "skills", "parallel-work", "SKILL.md"))
+        listed = "".join(re.findall(r"^(?:description|when_to_use):\s*(.*)$", fm, re.M))
+        self.assertLessEqual(len(listed), 1536)
+        self.assertLessEqual(len(text.splitlines()), 90)
+        for agent_fn in ("implementer.md", "backend-implementer.md", "frontend-implementer.md"):
+            fm, a_text = frontmatter(os.path.join(ROOT, "agents", agent_fn))
+            self.assertIn("  - parallel-work\n", fm + "\n", agent_fn)
+            self.assertIn("`parallel-work`", a_text, agent_fn)
+        for rel in (("skills", "workflow-router", "SKILL.md"), ("commands", "ship.md")):
+            _, ref_text = frontmatter(os.path.join(ROOT, *rel))
+            self.assertIn("`parallel-work`", ref_text, "/".join(rel))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,7 +25,7 @@ working around it.
 5. **Push, PR, merge** - as far as the user's own instructions say. Finishing
    steps in `CLAUDE.md` are a standing request: follow them without asking
    again, and stop where they stop. With no such instruction, do not push
-   unless the user asks.
+   unless the user asks. After a merge, clean up the worktree per `parallel-work`.
 
 6. **Production launch / cutover (when requested)** — if the user is preparing a
    public launch, store submission, rebrand, or production domain cutover, load
