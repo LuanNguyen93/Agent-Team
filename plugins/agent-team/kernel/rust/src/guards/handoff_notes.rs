@@ -96,22 +96,11 @@ impl Record {
     fn details(&self, status: Status) -> [(&'static str, String); 4] {
         let none = || ("", String::new());
         if status != Status::Ordinary {
-            // A turn that only said "continue" got nowhere of its own.
-            let progress = Some(self.open("progress"))
-                .filter(|p| !p.is_empty())
-                .or_else(|| {
-                    let older = self.before().iter().rev();
-                    older.filter_map(|turn| turn["progress"].as_str()).next()
-                });
-            let first = self.before().first();
-            let first = first.and_then(|turn| turn["request"].as_str());
+            let older: Vec<_> = self.before().iter().map(cut_before).collect();
             return [
                 ("Asked", line(self.open("request"), 200)),
-                ("Got as far as", line(progress.unwrap_or_default(), 300)),
-                (
-                    "Before that, also cut off",
-                    line(first.unwrap_or_default(), 200),
-                ),
+                ("Got as far as", line(self.open("progress"), 300)),
+                ("Before that, also cut off", older.join("; ")),
                 ("Folder", line(&self.folder(), 200)),
             ];
         }
@@ -128,6 +117,16 @@ impl Record {
             none(),
             none(),
         ]
+    }
+}
+
+/// With its own progress, which says nothing about any other request.
+fn cut_before(turn: &Value) -> String {
+    let field = |name: &str, max| line(turn[name].as_str().unwrap_or(""), max);
+    let request = field("request", 100);
+    match field("progress", 120) {
+        progress if progress.is_empty() => request,
+        progress => format!("{request} (got as far as: {progress})"),
     }
 }
 

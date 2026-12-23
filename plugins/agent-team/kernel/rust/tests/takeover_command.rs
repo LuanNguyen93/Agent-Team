@@ -208,7 +208,7 @@ fn take_refuses_what_it_should_and_says_why() {
     // A cut-off one may be the terminal the asking tool was started from.
     let outer = [("CLAUDE_CODE_SESSION_ID", "aaa")];
     assert_eq!(command(&env, &["--take", "aaa"], &outer).code, 0);
-    let mark = env.state("handoff/aaa.taken").display().to_string();
+    let mark = env.state("handoff").join("aaa.taken").display().to_string();
     refused(&env, &["--take", "aaa"], &[], "already taken");
     refused(&env, &["--take", "aaa"], &[], "claude session aaa");
     refused(&env, &["--take", "aaa"], &[], &format!("delete {mark}"));

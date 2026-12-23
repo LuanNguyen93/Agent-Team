@@ -82,8 +82,10 @@ fn the_note_names_the_work_cut_off_before_and_how_far_that_got() {
 
     let note = start(&env, "mine").stdout;
 
-    let lines = "  Asked: continue\n  Got as far as: Wrote the form.\n  \
-        Before that, also cut off: build the site\n  Folder: ";
+    // Each with its own progress: "Asked" may be about something else.
+    let lines = "  Asked: continue\n  Before that, also cut off: \
+        build the site (got as far as: Drew it.); \
+        add a login page (got as far as: Wrote the form.); continue please\n  Folder: ";
     assert!(note.contains(lines), "{note}");
 }
 
