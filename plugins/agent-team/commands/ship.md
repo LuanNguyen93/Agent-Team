@@ -1,10 +1,11 @@
 ---
-description: Run quality gates, review on fresh context, verify against the running app, then commit atomically.
+description: Run quality gates, review on fresh context, verify against the running app, commit atomically, then push, open the PR and merge as far as the user's instructions say.
 argument-hint: [optional scope note]
 disable-model-invocation: true
 ---
 
-Take the current change through to a commit. Scope note: **$ARGUMENTS**
+Take the current change through to a commit, and on to the PR and merge when the
+user's own instructions ask for them. Scope note: **$ARGUMENTS**
 
 Run these in order. **A failure stops the line** — report it and stop rather than
 working around it.
@@ -16,7 +17,7 @@ working around it.
    criteria, and engineering soundness.
 3. **Resolve blocking findings.** Route defects to `debugger` for root cause.
    Do not weaken assertions or add suppressions to clear a gate.
-4. **Commit** — one logical change per commit, with every gate green. Say what
+4. **Commit** — on a new branch if the current one is the default branch. One logical change per commit, with every gate green. Say what
    changed and why; the diff already shows how. No tool attribution in the
    message: no `Co-Authored-By` naming an AI or its vendor, no "generated with"
    line, no emoji badge. `quality-gates` → Atomic commits has the reasoning.
@@ -25,8 +26,6 @@ working around it.
    steps in `CLAUDE.md` are a standing request: follow them without asking
    again, and stop where they stop. With no such instruction, do not push
    unless the user asks.
-
-If the current branch is the default branch, create a branch first.
 
 6. **Production launch / cutover (when requested)** — if the user is preparing a
    public launch, store submission, rebrand, or production domain cutover, load

@@ -40,7 +40,10 @@ and then **stop on any of these before writing a word**:
 so and stop; that is the normal state after a merge, not a failure.
 
 Opening a PR is outward-facing and hard to take back. Confirm branch, base and
-provider with the user once, here, before anything is created.
+provider with the user once, here, before anything is created. When the user's
+own instructions already ask for the PR as a finishing step, that is the
+confirmation: state the three in one line and go on. The stops in the table
+above still apply.
 
 ## 2. Title
 
