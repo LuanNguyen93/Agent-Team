@@ -182,3 +182,58 @@ fn the_end_of_a_turn_drops_open_even_with_nothing_else_to_record() {
 
     assert!(env.record("aaa").get("open").is_none());
 }
+
+/// One turn that is typed, gets as far as `progress` ("" for nowhere) and is
+/// cut off.
+fn limited(env: &Env, t: &std::path::Path, request: &str, progress: &str) {
+    env.prompt("aaa", t, request);
+    let mut lines = vec![typed(request)];
+    if !progress.is_empty() {
+        lines.push(assistant(progress));
+    }
+    env.append(t, &lines);
+    env.cut_off("aaa", t);
+}
+
+#[test]
+fn continue_typed_while_the_limit_holds_keeps_the_work() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[]);
+    limited(&env, &t, "build the page", "Wrote the form.");
+
+    for _ in 0..4 {
+        limited(&env, &t, "continue", "");
+    }
+
+    assert_eq!(
+        env.record("aaa")["open"]["before"],
+        json!([
+            {"request": "build the page", "progress": "Wrote the form."},
+            {"request": "continue"},
+        ])
+    );
+    env.prompt("aaa", &t, "continue");
+    env.stop("aaa", &t, "done");
+    assert!(env.record("aaa").get("open").is_none());
+}
+
+#[test]
+fn the_first_cut_off_request_and_the_newest_are_the_ones_kept() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[]);
+    for request in ["a", "b", "c", "d"] {
+        limited(&env, &t, request, "");
+    }
+    limited(&env, &t, "d", "got further");
+
+    env.prompt("aaa", &t, "e");
+
+    assert_eq!(
+        env.record("aaa")["open"]["before"],
+        json!([{"request": "a"}, {"request": "c"},
+            {"request": "d", "progress": "got further"}])
+    );
+    env.cut_off("aaa", &t);
+    let open = env.record("aaa")["open"].clone();
+    assert_eq!(open["before"][0]["request"], "a", "kept when cut off");
+}

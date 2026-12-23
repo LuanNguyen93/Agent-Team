@@ -10,6 +10,7 @@ use std::path::Path;
 const REQUEST_CHARS: usize = 4000;
 const SAID_CHARS: usize = 300;
 const PROGRESS_CHARS: usize = 1500;
+const KEPT_BEFORE: usize = 3;
 
 /// A headless run is nobody's work to take over.
 fn headless() -> bool {
@@ -35,9 +36,50 @@ pub(super) fn begin(
     let said = log.said();
     // An injected prompt asks nothing new.
     let request = request_of(typed).or_else(|| known(&log.old, &said))?;
-    let open = json!({"request": clip(&request, REQUEST_CHARS), "at": now()});
+    let mut open = json!({"request": clip(&request, REQUEST_CHARS), "at": now()});
+    let before = carried(&log.old["open"]);
+    if !before.is_empty() {
+        open["before"] = json!(before);
+    }
     let reply = log.old["reply"].as_str().unwrap_or("").to_string();
     log.save(p, said, &reply, transcript, harness, Some(open))
+}
+
+/// What the turn replacing `open` must still remember as unfinished.
+fn carried(open: &Value) -> Vec<Value> {
+    let mut before = earlier(open);
+    if open["why"].is_string() {
+        cut_before(&mut before, open);
+    }
+    before
+}
+
+/// The work already cut off before `open`'s turn, oldest first.
+fn earlier(open: &Value) -> Vec<Value> {
+    open["before"].as_array().cloned().unwrap_or_default()
+}
+
+/// Adds the request and progress of a cut-off turn. The first stays, since
+/// later ones tend to say only "continue".
+fn cut_before(before: &mut Vec<Value>, turn: &Value) {
+    let Some(request) = turn["request"].as_str() else {
+        return;
+    };
+    let mut entry = json!({"request": clip(request, REQUEST_CHARS)});
+    if let Some(progress) = turn["progress"].as_str() {
+        entry["progress"] = json!(clip(progress, PROGRESS_CHARS));
+    }
+    match before.last_mut() {
+        Some(last) if last["request"] == entry["request"] => {
+            if entry["progress"].is_string() {
+                *last = entry;
+            }
+        }
+        _ => before.push(entry),
+    }
+    if before.len() > KEPT_BEFORE {
+        before.remove(1);
+    }
 }
 
 /// The request already on record: the open turn's, else the last one.
@@ -86,6 +128,10 @@ pub(super) fn stopped(
         "at": old["open"]["at"].as_u64().unwrap_or_else(now),
         "why": why,
     });
+    let before = earlier(&old["open"]);
+    if !before.is_empty() {
+        open["before"] = json!(before);
+    }
     if !harness_said.is_empty() {
         open["said"] = json!(clip(harness_said, SAID_CHARS));
     }
