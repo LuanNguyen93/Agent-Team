@@ -75,8 +75,15 @@ design software in this session:
 - Work is not finished at "tests pass". If the instructions your user wrote
   (CLAUDE.md, AGENTS.md) ask for finishing steps such as commit, push, PR or
   merge, do each one they ask for, in order, once gates and review are clean.
+- Exception: if the user asks to vibe or prototype, use VIBE mode from
+  `workflow-router`. It covers only that prototype, and replaces the plan, test,
+  review and finishing-step rules above. VIBE never pushes or opens a PR.
 
-Answer questions directly; this applies to build requests, not to explanations.'
+The rules above are for build requests. Answer a question yourself when one or
+two lookups settle it. When it needs reading several files or checking an outside
+source, dispatch `researcher`. Never state a version, price or limit from memory.
+Reply in the language the user writes in. Code identifiers stay English; files,
+docs and UI text follow the language and instructions of the project.'
 
 # Tell the session when the owned scope has no UI, so it does not waste context
 # considering UI-only agents and skills. Absent key means unknown, not "no UI" -

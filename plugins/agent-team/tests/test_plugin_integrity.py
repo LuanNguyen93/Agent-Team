@@ -245,6 +245,82 @@ class PluginIntegrity(unittest.TestCase):
             _, ref_text = frontmatter(os.path.join(ROOT, *rel))
             self.assertIn("`parallel-work`", ref_text, "/".join(rel))
 
+    def test_agents_doc_table_matches_frontmatter_pins(self):
+        """docs/AGENTS.md is what people read; frontmatter is what runs."""
+        doc_path = os.path.join(ROOT, "..", "..", "docs", "AGENTS.md")
+        with open(doc_path, encoding="utf-8") as fh:
+            doc = fh.read()
+        rows = {}
+        for line in doc.splitlines():
+            m = re.match(r"^\| `([a-z-]+)` \|(.*)\|\s*$", line)
+            if not m:
+                continue
+            cells = [c.strip().strip("*") for c in m.group(2).split("|")]
+            if len(cells) >= 4:
+                rows[m.group(1)] = (cells[2], cells[3])
+        agents_dir = os.path.join(ROOT, "agents")
+        names = sorted(fn[:-3] for fn in os.listdir(agents_dir) if fn.endswith(".md"))
+        self.assertEqual(sorted(rows), names, "docs/AGENTS.md table rows != agents/*.md")
+        for name in names:
+            fm, _ = frontmatter(os.path.join(agents_dir, name + ".md"))
+            model = re.search(r"^model:\s*(\S+)", fm, re.M)
+            effort = re.search(r"^effort:\s*(\S+)", fm, re.M)
+            self.assertIsNotNone(model, "%s pins no model" % name)
+            self.assertEqual(rows[name][0], model.group(1), "%s model: doc vs frontmatter" % name)
+            self.assertEqual(rows[name][1], effort.group(1) if effort else "default",
+                             "%s effort: doc vs frontmatter" % name)
+
+    def _pins(self):
+        agents_dir = os.path.join(ROOT, "agents")
+        pins = {}
+        for fn in sorted(os.listdir(agents_dir)):
+            if fn.endswith(".md"):
+                fm, _ = frontmatter(os.path.join(agents_dir, fn))
+                pins[fn[:-3]] = re.search(r"^model:\s*(\S+)", fm, re.M).group(1)
+        return pins
+
+    def _assert_tier_lines_match(self, label, lines_by_tier):
+        """Each agent is named on its own tier's line and on no other tier's."""
+        for name, model in self._pins().items():
+            for tier, line in lines_by_tier.items():
+                listed = ("`%s`" % name) in line
+                self.assertEqual(listed, tier == model,
+                                 "%s: %s %s the %s line (frontmatter: %s)"
+                                 % (label, name, "is on" if listed else "is missing from", tier, model))
+
+    def test_claude_md_model_allocation_matches_frontmatter_pins(self):
+        with open(os.path.join(ROOT, "..", "..", "CLAUDE.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        lines = {}
+        for tier in ("haiku", "sonnet", "opus"):
+            m = re.search(r"^- `%s`:.*$" % tier, text, re.M)
+            self.assertIsNotNone(m, "CLAUDE.md has no allocation line for %s" % tier)
+            lines[tier] = m.group(0)
+        self._assert_tier_lines_match("CLAUDE.md", lines)
+
+    def test_model_guide_tier_table_matches_frontmatter_pins(self):
+        with open(os.path.join(ROOT, "..", "..", "docs", "MODEL-GUIDE.md"), encoding="utf-8") as fh:
+            text = fh.read()
+        lines = {}
+        for tier in ("haiku", "sonnet", "opus"):
+            m = re.search(r"^\| `%s` \|([^|]*)\|" % tier, text, re.M)
+            self.assertIsNotNone(m, "docs/MODEL-GUIDE.md has no table row for %s" % tier)
+            lines[tier] = m.group(1)
+        self._assert_tier_lines_match("docs/MODEL-GUIDE.md", lines)
+
+    def test_shell_scripts_avoid_bash4_only_builtins(self):
+        """macOS ships bash 3.2: mapfile/readarray abort there, and run-gates.sh
+        then skipped every declared gate while printing nothing a reader would notice."""
+        scripts_dir = os.path.join(ROOT, "scripts")
+        for fn in sorted(os.listdir(scripts_dir)):
+            if not fn.endswith(".sh"):
+                continue
+            with open(os.path.join(scripts_dir, fn), encoding="utf-8") as fh:
+                for no, line in enumerate(fh, 1):
+                    code = line.split("#", 1)[0]
+                    self.assertIsNone(re.search(r"\b(mapfile|readarray)\b", code),
+                                      "%s:%d uses a bash 4 builtin" % (fn, no))
+
     def test_scripts_called_without_bash_are_executable(self):
         # The mode comes from git: a checkout on Windows or /mnt/d hides it.
         index = subprocess.run(["git", "ls-files", "-s", "scripts"], cwd=ROOT,
@@ -261,6 +337,165 @@ class PluginIntegrity(unittest.TestCase):
                             if m.group(1) not in ("bash ", "sh ") and m.group(2) in plain:
                                 wrong.add((name, m.group(2)))
         self.assertEqual(wrong, set())
+
+    def test_vibe_command_exists_with_frontmatter(self):
+        path = os.path.join(ROOT, "commands", "vibe.md")
+        self.assertTrue(os.path.isfile(path))
+        fm, text = frontmatter(path)
+        self.assertRegex(fm, r"(?m)^description: \S")
+        self.assertRegex(fm, r"(?m)^argument-hint: \S")
+        self.assertIn("`workflow-router`", text)
+        self.assertIn("references/vibe.md", text)
+        _, build = frontmatter(os.path.join(ROOT, "commands", "build.md"))
+        self.assertIn("VIBE", build)
+
+    def test_workflow_router_defines_vibe_mode_and_research_route(self):
+        base = os.path.join(ROOT, "skills", "workflow-router")
+        fm, text = frontmatter(os.path.join(base, "SKILL.md"))
+        sections = dict(re.findall(r"(?ms)^## (.+?)$(.*?)(?=^## |\Z)", text))
+        for name in ("Classify", "Route", "Rules that hold at every tier", "Announce the routing"):
+            self.assertIn("VIBE", sections[name], name)
+        self.assertIn("references/vibe.md", text)
+        self.assertTrue(os.path.isfile(os.path.join(base, "references", "vibe.md")))
+        for token in ("`researcher`", "`research-discipline`", "`/agent-team:research`"):
+            self.assertIn(token, text)
+        listed = "".join(re.findall(r"^(?:description|when_to_use):\s*(.*)$", fm, re.M))
+        self.assertIn("VIBE", listed)
+        self.assertLessEqual(len(listed), 1536)
+
+    def _read(self, *parts):
+        with open(os.path.join(ROOT, *parts), encoding="utf-8") as fh:
+            return " ".join(fh.read().split())
+
+    def _routing_message(self):
+        script = os.path.join(ROOT, "scripts", "session-routing.sh")
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, CLAUDE_PROJECT_DIR=d)
+            env.pop("AGENT_TEAM_NO_AUTOROUTE", None)
+            out = subprocess.run([find_bash(), script], input="", cwd=d, env=env,
+                                 capture_output=True, text=True, encoding="utf-8").stdout
+        # A missing hook kernel adds a warning that is not part of the routing text.
+        return out.split("\nagent-team guards are OFF")[0].strip()
+
+    def test_session_routing_message_limits_vibe_and_research(self):
+        msg = " ".join(self._routing_message().split())
+        self.assertIn("VIBE never pushes or opens a PR", msg)
+        self.assertIn("finishing-step rules", msg)
+        self.assertIn("one or two lookups", msg)
+        self.assertIn("dispatch `researcher`", msg)
+        self.assertIn("Never state a version, price or limit from memory", msg)
+        self.assertNotIn("artifacts stay English", msg)
+        self.assertNotIn("just try", msg)
+
+    def test_vibe_is_scoped_to_the_prototype_not_the_session(self):
+        docs = {
+            "SKILL.md": self._read("skills", "workflow-router", "SKILL.md"),
+            "vibe.md": self._read("skills", "workflow-router", "references", "vibe.md"),
+            "commands/vibe.md": self._read("commands", "vibe.md"),
+        }
+        for name, text in docs.items():
+            self.assertNotIn("rest of the session", text, name)
+            self.assertNotIn("rest of this session", text, name)
+            self.assertIn("No push and no PR", text, name)
+        vibe = docs["vibe.md"]
+        for ending in ("code that existed before the prototype",
+                       "elevated-risk category",
+                       "`/agent-team:build`",
+                       "starts a different piece of work"):
+            self.assertIn(ending, vibe.split("VIBE ends", 1)[1], ending)
+        self.assertIn("VIBE never edits code in an elevated-risk category", vibe)
+        self.assertIn("is NOT a VIBE declaration", vibe)
+        for dropped in ('"thu nhanh"', '"lam thu"'):
+            self.assertNotIn(dropped, vibe)
+        self.assertIn("always leaves `VIBE`", self._read("commands", "build.md"))
+
+    def test_ship_refuses_an_unhardened_prototype(self):
+        ship = self._read("commands", "ship.md")
+        self.assertIn("VIBE", ship)
+        self.assertIn("hardened first", ship)
+
+    def test_research_depth_budget_has_numbers(self):
+        text = self._read("skills", "research-discipline", "SKILL.md")
+        for budget in ("**quick**: 5 lookups or fewer", "**standard** (default): 15 lookups or fewer",
+                       "**deep**: 40 lookups or fewer"):
+            self.assertIn(budget, text)
+
+    def test_docs_list_every_read_only_agent(self):
+        doc = self._read("..", "..", "docs", "AGENTS.md")
+        section = doc.split("agents are read-only", 1)[1].split("## ", 1)[0]
+        for name in ("planner", "reviewer", "researcher", "router"):
+            self.assertIn("`%s`" % name, section)
+        readme = self._read("..", "..", "README.md")
+        self.assertIn("`planner`, `reviewer`, `researcher` and `router` have Edit and Write removed", readme)
+
+    def test_session_routing_message_names_the_exceptions_and_stays_small(self):
+        """Injected into every session, so its size is paid on every request."""
+        msg = self._routing_message()
+        self.assertIn("VIBE", msg)
+        self.assertIn("`researcher`", msg)
+        self.assertIn("language the user writes in", msg)
+        # 1039 bytes before VIBE, research and language; 1577 with their limits.
+        self.assertLessEqual(len(msg.encode("utf-8")), 1600)
+
+    def test_researcher_is_read_only_and_loads_its_skills(self):
+        fm, text = frontmatter(os.path.join(ROOT, "agents", "researcher.md"))
+        denied = re.search(r"^disallowedTools:\s*(.+)$", fm, re.M).group(1)
+        for tool in ("Edit", "Write", "NotebookEdit", "Agent"):
+            self.assertIn(tool, [t.strip() for t in denied.split(",")])
+        self.assertRegex(text, r"(?m)^## What you do not do$")
+        skills = re.findall(r"^  - ([a-z0-9-]+)$", fm, re.M)
+        self.assertIn("research-discipline", skills)
+        body = text[len(fm) + 8:]
+        for skill in skills:
+            self.assertIn("`%s`" % skill, body)
+
+    def test_research_command_dispatches_the_researcher(self):
+        fm, text = frontmatter(os.path.join(ROOT, "commands", "research.md"))
+        self.assertRegex(fm, r"(?m)^description: \S")
+        self.assertRegex(fm, r"(?m)^argument-hint: \S")
+        self.assertIn("`researcher`", text)
+
+    def test_research_discipline_is_short_and_its_references_exist(self):
+        base = os.path.join(ROOT, "skills", "research-discipline")
+        fm, text = frontmatter(os.path.join(base, "SKILL.md"))
+        self.assertLessEqual(len(text.splitlines()), 200)
+        listed = "".join(re.findall(r"^(?:description|when_to_use):\s*(.*)$", fm, re.M))
+        self.assertLessEqual(len(listed), 1536)
+        refs = set(re.findall(r"references/[\w-]+\.md", text))
+        self.assertTrue(refs, "SKILL.md names no reference file")
+        for rel in refs:
+            self.assertTrue(os.path.isfile(os.path.join(base, rel)), rel)
+
+    def test_router_and_fast_router_know_every_dispatchable_agent(self):
+        names = {fn[:-3] for fn in os.listdir(os.path.join(ROOT, "agents"))
+                 if fn.endswith(".md")} - {"router"}
+        _, router = frontmatter(os.path.join(ROOT, "agents", "router.md"))
+        with open(os.path.join(ROOT, "scripts", "fast_router.py"), encoding="utf-8") as fh:
+            known = re.search(r"^KNOWN_AGENTS = \((.*?)\)", fh.read(), re.M | re.S).group(1)
+        self.assertEqual(set(re.findall(r'"([a-z-]+)"', known)), names)
+        listed = router.split("Only name agents that exist")[1]
+        self.assertEqual(set(re.findall(r"`([a-z-]+)`", listed)), names)
+
+    def test_vibe_cannot_be_stretched_past_the_prototype(self):
+        """Pass-2 review: each of these was a sentence a model could misread."""
+        base = os.path.join(ROOT, "skills", "workflow-router")
+        with open(os.path.join(base, "references", "vibe.md"), encoding="utf-8") as fh:
+            vibe = " ".join(fh.read().split())
+        with open(os.path.join(base, "SKILL.md"), encoding="utf-8") as fh:
+            skill = " ".join(fh.read().split())
+        # The model's own edits end VIBE, not only the user's requests.
+        self.assertIn("never edits, replaces or removes an existing line", vibe)
+        self.assertIn("never edits an existing line", skill)
+        # Wiring adds; it does not repoint.
+        self.assertIn("never repoints an existing route or name", vibe)
+        self.assertNotIn("one line wiring the prototype in is allowed", skill)
+        # The prototype does not ride along on a later push.
+        self.assertIn("stay out of every push and every PR", vibe)
+        self.assertIn("every later push and PR", skill)
+        # A word that names a thing is not a declaration, in the file that is loaded first.
+        self.assertIn("only names a thing is not a declaration", skill)
+        with open(os.path.join(ROOT, "commands", "ship.md"), encoding="utf-8") as fh:
+            self.assertIn("anything else on this branch", fh.read())
 
 
 if __name__ == "__main__":

@@ -20,5 +20,9 @@ Hold these regardless of tier:
 - Review runs on a fresh context. The agent that wrote the code does not review it.
 - A failing gate stops the line. Route to `debugger`; do not patch around it.
 
+`/agent-team:build` always leaves `VIBE`. If the request names something built in
+`VIBE` mode, this means harden it: follow
+`workflow-router` → `references/vibe.md`.
+
 If the request is a question rather than a build request, answer it directly
 instead of routing.

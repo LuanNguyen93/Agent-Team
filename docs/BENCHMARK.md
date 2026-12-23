@@ -6,6 +6,45 @@ whether the discipline changes the **outcome** enough to justify the tokens.
 That needs an A/B, because a single good run proves nothing: the model would
 often have done fine anyway.
 
+## The automated half: behaviour per model tier
+
+The A/B below compares the team against no team, by hand. A narrower question
+has a script: *does a given agent still do its job on a smaller model?*
+
+```bash
+cd plugins/agent-team
+python3 scripts/behavior_eval.py --list        # the cases, spends nothing
+python3 scripts/behavior_eval.py --dry-run     # the commands it would run
+python3 scripts/behavior_eval.py --case reviewer-authz-trap --models haiku,sonnet --runs 3 --out results.json
+python3 scripts/behavior_eval.py --models haiku,sonnet,opus --runs 3 --out results.json
+```
+
+Five seeded cases: a review with a missing ownership check, a clean change that
+must not attract invented findings, a gate that cannot run, an implementation
+whose tests are scored against hidden mutants, and a bug whose symptom points
+at the wrong file. Each run asserts the intended model really ran, and reports
+pass rate as n/N with cost.
+
+Read it honestly:
+
+- It spends real tokens. The full matrix is 45 runs; cap it with
+  `--max-budget-usd` per run.
+- Report cases are graded only on a small machine-readable block the prompt
+  demands (`Blocking-count:`, `Blocking: <file> | <category>`, `Tests-passed:`,
+  `Root-cause:`, `Verdict:`); prose is never interpreted. A run therefore fails
+  in one of three named ways — `missing-fields`, `inconsistent`,
+  `wrong-answer` — and the table counts them apart, because "did the job but
+  ignored the output contract" and "got it wrong" call for different fixes.
+- What the block cannot see: the debugger case grades the file, not the
+  reasoning, and nothing here is a sandbox. When a result decides a model pin,
+  read the saved reports in `--out`.
+- The plugin copy it loads has no hooks, so it measures agents and skills
+  without the guards.
+- Fewer than three runs per cell is an anecdote.
+
+Routing has its own offline score, including a holdout set the rules were not
+written against: `python3 scripts/eval.py --verbose`.
+
 ## Setup
 
 ```bash

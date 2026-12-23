@@ -8,7 +8,7 @@ when_to_use: At the end of any agent's turn, and whenever you consume another ag
 
 A handoff is where hallucination enters a team: a hedged claim arrives
 downstream stripped of its hedge, and the next agent builds on it as fact.
-The fix: a fixed shape that makes confidence survive the trip.
+A fixed shape makes confidence survive the trip.
 
 ## Label every claim
 
@@ -39,7 +39,7 @@ status: `references/report-discipline.md`.
 
 ## The closing block
 
-End every report with these three, even when empty:
+End every report with these, even when empty:
 
 ```
 Assumptions: things I took as true without checking
@@ -47,4 +47,4 @@ Not covered: what I did not do, and why
 Open: what someone else must resolve, and who
 ```
 
-Role-specific report shapes: `references/role-contracts.md`.
+Role shapes and the closing `Verdict:` line: `references/role-contracts.md`.

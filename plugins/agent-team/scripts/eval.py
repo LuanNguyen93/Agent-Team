@@ -6,7 +6,7 @@ Runs evaluations on:
 2. Routing & Triage: Evaluates request classification against ground truth benchmark dataset.
 
 Usage:
-    python3 scripts/eval.py [--offline] [--live] [--strict] [--verbose]
+    python3 scripts/eval.py [--offline] [--live] [--strict] [--strict-holdout] [--verbose]
 """
 
 import argparse
@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+from dataclasses import dataclass
 from typing import List, Tuple
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -131,7 +132,7 @@ def eval_structural_invariants(dataset: dict, verbose: bool = False) -> Tuple[in
         ("Context: Small Models (SLMs) Tiered Delegation", r"Small Models|haiku|flash|SLMs"),
         ("Context: Selective File Reading (No Full Dump)", r"Selective File|StartLine|Line ranges"),
         ("Context: Piped Output & Log Sanitization", r"Never allow raw log dumps|pipe or filter"),
-        ("QA Verifier: Re-allocated to Small Model tier", r"model: haiku"),
+        ("QA Verifier: Judgment on sonnet, gate execution delegated to run-gates.sh", r"model: sonnet[\s\S]*run-gates\.sh"),
     ]
 
     for label, pattern in token_checks:
@@ -187,33 +188,88 @@ def eval_structural_invariants(dataset: dict, verbose: bool = False) -> Tuple[in
     return passed, total, failures
 
 
-def eval_routing_benchmark(dataset: dict, live: bool = False, verbose: bool = False) -> Tuple[int, int, List[str]]:
-    """Evaluates routing test cases from benchmark dataset using fast_router.classify_offline."""
+# workflow-router escalates below this confidence.
+ESCALATION_THRESHOLD = 0.80
+
+
+@dataclass
+class RoutingScore:
+    passed: int
+    confident_wrong: int
+    deferred: int
+    total: int
+    failures: List[str]
+
+
+def eval_routing_benchmark(dataset: dict, live: bool = False, verbose: bool = False,
+                           key: str = "routing_cases") -> RoutingScore:
+    """Scores the routing cases under `key` with fast_router.classify_offline.
+
+    A case passes on the right tier with confidence, or, when it sets
+    expect_low_confidence, on any tier without it. A confident wrong answer and a
+    deferred one (low confidence where an answer was expected) are counted apart.
+    """
     sys.path.insert(0, SCRIPT_DIR)
     import fast_router
 
-    cases = dataset.get("routing_cases", [])
-    passed = 0
-    total = len(cases)
-    failures = []
+    cases = dataset.get(key, [])
+    score = RoutingScore(0, 0, 0, len(cases), [])
 
     for case in cases:
         req_id = case["id"]
         inp = case["input"]
-        expected_tier = case["expected_tier"]
+        expect_low = case.get("expect_low_confidence", False)
+        expected = "low confidence" if expect_low else case["expected_tier"]
 
-        predicted_tier = fast_router.classify_offline(inp).tier
+        decision = fast_router.classify_offline(inp)
+        confident = decision.confidence >= ESCALATION_THRESHOLD
+        got = f"{decision.tier} at {decision.confidence:.2f}"
 
-        if predicted_tier == expected_tier:
-            passed += 1
-            if verbose:
-                print(f"  [PASS] {req_id}: '{inp[:40]}...' -> {predicted_tier}")
+        if confident != expect_low and (expect_low or decision.tier == case["expected_tier"]):
+            score.passed += 1
+            status = "PASS"
+        elif confident:
+            score.confident_wrong += 1
+            status = "FAIL"
         else:
-            failures.append(f"{req_id}: expected {expected_tier}, got {predicted_tier} for '{inp}'")
-            if verbose:
-                print(f"  [FAIL] {req_id}: expected {expected_tier}, got {predicted_tier}")
+            score.deferred += 1
+            status = "DEFER"
 
-    return passed, total, failures
+        if status != "PASS":
+            score.failures.append(f"{req_id}: {status} expected {expected}, got {got} for '{inp}'")
+        if verbose:
+            print(f"  [{status}] {req_id}: '{inp[:40]}...' -> {got}")
+
+    return score
+
+
+def print_routing_score(label: str, score: RoutingScore) -> None:
+    if not score.total:
+        print(f"{label:<29}0 cases — absent")
+        return
+    rate = score.passed / score.total * 100
+    print(f"{label:<29}{score.passed}/{score.total} ({rate:.1f}%)")
+    print(f"  passed: {score.passed}  confident-wrong: {score.confident_wrong}  deferred: {score.deferred}")
+
+
+def holdout_summary(holdout: RoutingScore) -> str:
+    if not holdout.total:
+        return "Holdout (not in the score above): absent"
+    return (f"Holdout (not in the score above): passed {holdout.passed}/{holdout.total}, "
+            f"confident-wrong {holdout.confident_wrong}, deferred {holdout.deferred}")
+
+
+def closing_line(holdout: RoutingScore) -> str:
+    """Printed when the strict checks passed; must not read as all-green if the holdout did not."""
+    if holdout.confident_wrong:
+        return (f"Eval Run Complete: NOT all green - the holdout has {holdout.confident_wrong} "
+                "confident-wrong case(s). Only --strict-holdout makes that fail the run.")
+    line = "Eval Run Complete: Zero regressions detected"
+    if not holdout.total:
+        return f"{line} (holdout: absent)."
+    if holdout.deferred:
+        return f"{line} outside the holdout (holdout: {holdout.deferred} deferred)."
+    return f"{line}."
 
 
 def main():
@@ -223,7 +279,12 @@ def main():
     parser.add_argument("--live", action="store_true", help="Run live LLM inference evaluations")
     parser.add_argument("--verbose", "-v", action="store_true", help="Show verbose eval output")
     parser.add_argument("--strict", action="store_true", default=False, help="Fail if any eval case fails")
+    parser.add_argument("--strict-holdout", action="store_true", help="Fail if any holdout case fails or none exist")
     args = parser.parse_args()
+
+    # A Windows console on cp1252 cannot print every case input.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
 
     print("==================================================")
     print("      Agent Team Quantitative Eval Engine         ")
@@ -239,26 +300,38 @@ def main():
 
     # 2. Routing Benchmark Evals
     print("\n--- 2. Evaluating Routing & Triage Benchmark ---")
-    r_passed, r_total, r_failures = eval_routing_benchmark(dataset, live=args.live, verbose=args.verbose)
-    r_rate = (r_passed / r_total * 100) if r_total > 0 else 0
-    print(f"Routing Benchmark Score:     {r_passed}/{r_total} ({r_rate:.1f}%)")
+    routing = eval_routing_benchmark(dataset, live=args.live, verbose=args.verbose)
+    print_routing_score("Routing Benchmark Score:", routing)
 
-    total_passed = s_passed + r_passed
-    total_evals = s_total + r_total
+    print("\n--- 3. Evaluating Routing Holdout ---")
+    holdout = eval_routing_benchmark(dataset, live=args.live, verbose=args.verbose, key="routing_holdout")
+    print_routing_score("Routing Holdout Score:", holdout)
+    for f in holdout.failures:
+        print(f"  - {f}")
+
+    total_passed = s_passed + routing.passed
+    total_evals = s_total + routing.total
     overall_rate = (total_passed / total_evals * 100) if total_evals > 0 else 0
 
     print("\n==================================================")
     print(f"OVERALL EVAL SCORE: {total_passed}/{total_evals} ({overall_rate:.1f}%)")
+    print(holdout_summary(holdout))
     print("==================================================")
 
-    if s_failures or r_failures:
+    failures = s_failures + routing.failures
+    if failures:
         print("\nRegressions / Failed Checks:")
-        for f in s_failures + r_failures:
+        for f in failures:
             print(f"  - {f}")
-        if args.strict:
-            sys.exit(1)
 
-    print("\nEval Run Complete: Zero regressions detected.")
+    holdout_failed = args.strict_holdout and (holdout.failures or not holdout.total)
+    if holdout_failed:
+        print("\n--strict-holdout: holdout cases failed or are absent.")
+    if (args.strict and failures) or holdout_failed:
+        sys.exit(1)
+
+    if not failures:
+        print(f"\n{closing_line(holdout)}")
     sys.exit(0)
 
 

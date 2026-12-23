@@ -7,6 +7,10 @@ disable-model-invocation: true
 Take the current change through to a commit, and on to the PR and merge when the
 user's own instructions ask for them. Scope note: **$ARGUMENTS**
 
+**First check:** if this work, or anything else on this branch, was built in
+`VIBE` mode and not hardened, stop.
+Say it must be hardened first, with `/agent-team:build`.
+
 Run these in order. **A failure stops the line** — report it and stop rather than
 working around it.
 

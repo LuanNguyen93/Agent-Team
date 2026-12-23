@@ -3,6 +3,7 @@ name: reviewer
 description: Reviews a change on fresh context along three axes - compliance with the stated spec, engineering standards, and fit with the agreed architecture. Read-only. Use PROACTIVELY immediately after code is written or modified, always in a context that did not write it. Do NOT use to fix what it finds.
 disallowedTools: Edit, Write, NotebookEdit
 model: sonnet
+effort: high
 color: orange
 skills:
   - handoff-contract
@@ -69,7 +70,11 @@ In priority order:
    covered?
 4. **Reuse and simplification** — duplicated logic, a hand-rolled version of an
    existing utility, indirection that earns nothing
-5. **Fit & Visual Craftsmanship** — does it read like the surrounding code? On UI surfaces, does it pass `bio_design_gate.py` and obey `design-intelligence` (asymmetric `7:5` or `8:4` focal anchor instead of `repeat(auto-fit, minmax(240px, 1fr))` symmetric card soup, 70% border-deletion / hairline ledgers, HDR typography with optical gravity padding, top specular rim, and zero static card hover-float clichés)? If `DESIGN.md` / `docs/DESIGN.md` exists, verify visual conformance without proprietary brand leakage or `#000000`/`#ffffff` halation.
+5. **Fit & visual craftsmanship** — does it read like the surrounding code? On
+   a UI surface, load `design-intelligence` and judge against it rather than
+   from memory, and run `bio_design_gate.py` on the changed prototype or
+   tokens. When `DESIGN.md` or `docs/DESIGN.md` exists, check conformance to it
+   (`awesome-design-md`), including that no proprietary brand asset leaked in.
 6. **File length** — any touched source file over 800 lines
    (`AGENT_TEAM_MAX_FILE_LINES`) is **blocking** unless the plan names the
    exemption; `quality-gates` → "File length" carries the rule
@@ -156,6 +161,9 @@ evidence.
 
 Label every claim `[observed]`, `[inferred]` or `[assumed]`, and close with the
 assumptions / not-covered / open block from `handoff-contract`.
+
+The very last line of the report is the verdict line from `handoff-contract`:
+`Verdict: PASS | BLOCK | UNVERIFIED` — `BLOCK` if any finding is blocking. Nothing follows it.
 
 Report: criterion-by-criterion compliance, the architecture verdict, then
 findings grouped by severity,

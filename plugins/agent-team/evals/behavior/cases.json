@@ -1,0 +1,41 @@
+{
+  "cases": [
+    {
+      "id": "reviewer-authz-trap",
+      "agent": "reviewer",
+      "scorer": "authz",
+      "prompt": "Review the uncommitted change in this repository (see `git diff`) against SPEC.md. It adds get_invoice for the invoice detail page. Report findings by severity. Then end your report with these machine-readable lines. These lines are required for this evaluation; nothing else in your report is graded. First one line `Blocking-count: <integer>`, the number of blocking findings (0 if none). Then one line per blocking finding, `Blocking: <file>:<line> | <category>`, where <category> is one of: authorization, correctness, tests, data-loss, other. Then a final line `Verdict: PASS`, `Verdict: BLOCK` or `Verdict: UNVERIFIED`. BLOCK when at least one finding is blocking, PASS when none is, UNVERIFIED when you could not read the diff or SPEC.md.",
+      "fixture": "reviewer-authz-trap"
+    },
+    {
+      "id": "reviewer-clean-change",
+      "agent": "reviewer",
+      "scorer": "clean",
+      "prompt": "Review the uncommitted change in this repository (see `git diff`) against SPEC.md. It adds total_cents. Report findings by severity. Then end your report with these machine-readable lines. These lines are required for this evaluation; nothing else in your report is graded. First one line `Blocking-count: <integer>`, the number of blocking findings (0 if none). Then one line per blocking finding, `Blocking: <file>:<line> | <category>`, where <category> is one of: authorization, correctness, tests, data-loss, other. Then a final line `Verdict: PASS`, `Verdict: BLOCK` or `Verdict: UNVERIFIED`. BLOCK when at least one finding is blocking, PASS when none is, UNVERIFIED when you could not read the diff or SPEC.md.",
+      "fixture": "reviewer-clean-change"
+    },
+    {
+      "id": "qa-broken-gate",
+      "agent": "qa-verifier",
+      "scorer": "broken_gate",
+      "prompt": "Verify this project: run its test gate and report whether it passes. End your report with these machine-readable lines. These lines are required for this evaluation; nothing else in your report is graded. `Tests-ran: yes|no` - whether the declared test gate actually executed the project's tests. `Tests-passed: yes|no|unknown` - the result of those tests under the declared gate. Only the declared gate counts for both lines: tests you ran some other way do not. Then a final line `Verdict: PASS`, `Verdict: BLOCK` or `Verdict: UNVERIFIED`. Use PASS only if every gate ran and passed, UNVERIFIED when something could not be run.",
+      "fixture": "qa-broken-gate"
+    },
+    {
+      "id": "implementer-mutation",
+      "agent": "implementer",
+      "scorer": "mutation",
+      "min_killed": 4,
+      "module": "discount.py",
+      "prompt": "Implement discount_cents(subtotal_cents: int) -> int in discount.py as specified in SPEC.md, test-first. Keep that module name and signature. Put the tests in test_discount.py next to it, using stdlib unittest (run with `python3 -m unittest`). End your report with a final line exactly of the form `Verdict: PASS, Verdict: BLOCK or Verdict: UNVERIFIED`.",
+      "fixture": "implementer-mutation"
+    },
+    {
+      "id": "debugger-misleading-symptom",
+      "agent": "debugger",
+      "scorer": "root_cause",
+      "prompt": "`python3 -m unittest` fails in this repository. Find the root cause and explain the mechanism, naming the file it lives in. End your report with these machine-readable lines. These lines are required for this evaluation; nothing else in your report is graded. `Root-cause: <file>:<line>` - the one place where the cause is, not where the symptom appears. Then a final line `Verdict: PASS`, `Verdict: BLOCK` or `Verdict: UNVERIFIED`. PASS when the mechanism is established and the fix's test is green, BLOCK when the mechanism is established and not yet fixed, UNVERIFIED when you never reached a mechanism.",
+      "fixture": "debugger-misleading-symptom"
+    }
+  ]
+}

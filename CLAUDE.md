@@ -67,9 +67,15 @@ cross-check locally before shipping a binary.
 ## Model Allocation & System One Discipline
 
 Match model tier to cognitive demand to maximize speed and minimize token cost:
-- `haiku`: **System One** operations — `router` agent, fast triage, lightweight gate checks, format validations.
-- `sonnet`: **Core Engineering** — `implementer`, `backend-implementer`, `frontend-implementer`, `planner`, `reviewer`, `qa-verifier`.
+- `haiku`: **System One** operations — `router` agent, fast triage, format validations.
+- `sonnet`: **Core Engineering** — `analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer`, `qa-verifier`, `researcher`.
 - `opus`: **High-complexity Architecture & RCA** — `architect`, `debugger`.
+
+Gate execution is a script (`run-gates.sh`, the `TaskCompleted` hook), not a
+model tier. Every agent but `router` also pins `effort:`. `docs/AGENTS.md` carries the table
+and `tests/test_plugin_integrity.py` fails when it disagrees with frontmatter.
+Move a pin only on evidence from `scripts/behavior_eval.py`
+(`docs/MODEL-GUIDE.md` → "Measure before you move a pin").
 
 
 ## Bash scripts

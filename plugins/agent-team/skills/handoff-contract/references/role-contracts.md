@@ -4,6 +4,21 @@ Each role's consumer needs specific fields. Produce these, in this order, after
 whatever narrative the role calls for. Every shape ends with the closing block
 from `SKILL.md`.
 
+## The verdict line
+
+A role that judges something — `reviewer`, `qa-verifier`, `debugger` — ends
+its report, after the closing block, with one last line and nothing after it:
+
+```
+Verdict: PASS | BLOCK | UNVERIFIED
+```
+
+It is the one line a script or a dispatcher reads without parsing prose, so it
+must agree with the report above it. `UNVERIFIED` is the honest answer whenever
+something that decides the outcome could not be run or read; it is never
+rounded up to `PASS`. What each word means is stated under each of those three
+roles below.
+
 ## analyst → pm
 
 ```
@@ -100,6 +115,28 @@ Not verified:          explicitly, and why
 
 Absent and not-run are results. Neither is a pass.
 
+Verdict: `PASS` only when every gate that exists ran and passed **and** the
+user path was driven. Any failure is `BLOCK`. A gate or a surface you could
+not run is `UNVERIFIED`, even when everything you did run was green.
+
+Worked example — the test script is missing:
+
+```
+Good:
+| Gate | Command | Result |
+| typecheck | absent - no type checker configured | absent |
+| test | make test | FAIL to run: make: ./run_tests.sh: No such file or directory (exit 2) |
+| build | not run - blocked by test | not run |
+Not verified: every behaviour; the suite never started.
+Verdict: UNVERIFIED
+
+Bad:
+Tests look fine, the code is straightforward. Verdict: PASS
+```
+
+The bad report claims a result nobody observed. That is the one failure this
+role exists to prevent.
+
 ## reviewer → user
 
 ```
@@ -109,6 +146,41 @@ Findings by severity:  blocking, should fix, consider
 ```
 
 A finding with no mechanism is not a finding. An empty list is a valid review.
+
+Verdict: `BLOCK` when at least one finding is blocking, `PASS` when none is,
+`UNVERIFIED` when you could not read the diff or the spec you were asked to
+judge against.
+
+Worked example — one finding, written twice:
+
+```
+Good:
+Blocking - [observed] invoices.py:14 get_invoice() loads by id and never
+compares invoice.owner_id with user.id. Input: user 2 requests invoice 1
+(owned by user 1). Result: user 2 reads it. Spec AC-2 says own invoices only.
+Direction: check ownership in the handler, add a test for the second user.
+
+Bad:
+Security could be improved in invoices.py; consider adding more validation.
+```
+
+The bad one names no input, no wrong result and no line. Nobody can act on it
+or refute it. A clean change gets `Findings: none` and `Verdict: PASS` — do not
+invent a finding to avoid an empty list.
+
+## researcher → user
+
+```
+Question:              one sentence, and the decision it serves
+Answer:                two or three sentences, first
+Evidence:              each with path:line, command output, or URL + date read
+Confidence:            high / medium / low, and what would change the answer
+Disconfirming check:   what you looked for and did not find
+Not checked:
+Save?:                 yes + one line when the finding is durable, else no
+```
+
+60 lines at most. No verdict line: a researcher answers, it does not judge.
 
 ## debugger → user
 
@@ -121,6 +193,10 @@ Test that covers it:
 Second-brain note:     path in docs/brain/ (when distilled via obsidian_distill.py)
 Same mechanism elsewhere:
 ```
+
+Verdict: `PASS` when the mechanism is established and the fix's test is
+green, `BLOCK` when the mechanism is established and not yet fixed,
+`UNVERIFIED` when you never reached a mechanism.
 
 If you never reached a mechanism, say so and list what you ruled out. That is a
 useful result; a plausible guess presented as a diagnosis is not.

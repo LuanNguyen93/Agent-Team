@@ -124,7 +124,8 @@ to be measured, not a flake to be re-run away.
 Be honest rather than performing ritual. Skip the cycle, and say you skipped it, for:
 
 - Pure config, migrations with no logic, generated code
-- Exploratory spikes you intend to throw away
+- Exploratory spikes you intend to throw away (the user declares these as `VIBE`
+  mode, see `workflow-router`)
 - Code with no reachable test harness — flag this as a gap, do not fake a test
 
 Everywhere else, the cycle holds.
