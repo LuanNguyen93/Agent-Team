@@ -28,18 +28,31 @@ pub fn check(p: &Payload) -> Option<String> {
 fn tell(dir: &Path, session: &str, taken_file: &Path) -> Option<String> {
     // Without a time it is still being written: left for the next call.
     let taken = taken::read(dir, session).filter(|t| t.at > 0)?;
+    // The mark stays until the turn is closed, or another session could take
+    // the work again.
+    if !close(dir, session) {
+        return None;
+    }
     std::fs::remove_file(taken_file).ok()?;
-    close(dir, session);
     Some(message(dir, &taken))
 }
 
-/// So that work somebody has taken does not show as unfinished again.
-fn close(dir: &Path, session: &str) -> Option<()> {
-    let name = file_name(session, "json")?;
-    let records = State::at(dir.to_path_buf())?;
-    let mut record: Value = serde_json::from_str(&records.read(&name)?).ok()?;
-    record.as_object_mut()?.remove("open")?;
-    records.write(&name, &record.to_string()).then_some(())
+/// So that work somebody has taken does not show as unfinished again. False
+/// when the turn is still open on disk.
+fn close(dir: &Path, session: &str) -> bool {
+    let Some(name) = file_name(session, "json") else {
+        return true;
+    };
+    let Some(records) = State::at(dir.to_path_buf()) else {
+        return false;
+    };
+    // Nothing to close in a record that is gone or cannot be parsed.
+    let record = records.read(&name);
+    let Some(mut record) = record.and_then(|r| serde_json::from_str::<Value>(&r).ok()) else {
+        return true;
+    };
+    let open = record.as_object_mut().and_then(|r| r.remove("open"));
+    open.is_none() || records.write(&name, &record.to_string())
 }
 
 fn message(dir: &Path, taken: &Taken) -> String {

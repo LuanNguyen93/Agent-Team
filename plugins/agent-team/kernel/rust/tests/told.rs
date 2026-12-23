@@ -199,3 +199,35 @@ fn old_taken_and_told_files_are_pruned_with_the_records() {
         assert!(!file.exists(), "{}", file.display());
     }
 }
+
+#[test]
+fn a_turn_that_cannot_be_closed_stays_taken_and_untold() {
+    let env = Env::new();
+    // Long enough that the record's name fits a file system and the name of
+    // its temporary file does not, so only the write fails.
+    let session = "a".repeat(248);
+    take(&env, &session, "");
+
+    assert!(env
+        .run("PreToolUse", &tool_call(&env, &session, "ls"))
+        .silent());
+
+    untold(&env, &session);
+}
+
+#[test]
+fn a_record_that_is_gone_or_unreadable_counts_as_closed() {
+    let env = Env::new();
+    for body in [None, Some("half a rec")] {
+        take(&env, "aaa", "");
+        match body {
+            None => fs::remove_file(env.record_path("aaa")).unwrap(),
+            Some(body) => fs::write(env.record_path("aaa"), body).unwrap(),
+        }
+
+        let heard = env.run("PreToolUse", &tool_call(&env, "aaa", "ls"));
+
+        assert!(heard.stdout.contains(HEARD), "{}", heard.stdout);
+        assert!(!taken_path(&env, "aaa").exists());
+    }
+}
