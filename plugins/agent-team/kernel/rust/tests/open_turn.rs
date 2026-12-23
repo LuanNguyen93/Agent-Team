@@ -237,3 +237,14 @@ fn the_first_cut_off_request_and_the_newest_are_the_ones_kept() {
     let open = env.record("aaa")["open"].clone();
     assert_eq!(open["before"][0]["request"], "a", "kept when cut off");
 }
+
+#[test]
+fn a_second_cut_off_with_nothing_new_keeps_the_progress() {
+    let env = Env::new();
+    let t = env.write("a.jsonl", &[]);
+    limited(&env, &t, "build the page", "Wrote the form.");
+
+    env.cut_off("aaa", &t);
+
+    assert_eq!(env.record("aaa")["open"]["progress"], "Wrote the form.");
+}

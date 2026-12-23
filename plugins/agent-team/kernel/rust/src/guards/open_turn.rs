@@ -135,7 +135,11 @@ pub(super) fn stopped(
     if !harness_said.is_empty() {
         open["said"] = json!(clip(harness_said, SAID_CHARS));
     }
-    if !progress.is_empty() {
+    // A turn stopped twice may have said nothing in between.
+    let progress = Some(progress)
+        .filter(|p| !p.is_empty())
+        .or_else(|| old["open"]["progress"].as_str());
+    if let Some(progress) = progress {
         open["progress"] = json!(clip(progress, PROGRESS_CHARS));
     }
     open
