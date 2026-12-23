@@ -14,7 +14,8 @@ pub mod state;
 pub mod transcript;
 
 use guards::{
-    attribution, budget, capture, delegation, file_length, heavy_load, recall, subagent, tier,
+    attribution, budget, capture, delegation, file_length, handoff, heavy_load, recall, subagent,
+    tier,
 };
 use payload::Payload;
 use state::State;
@@ -62,6 +63,11 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
             }
             // Plain stdout is the documented delivery for this event only.
             Answer::Say(notes.join("\n\n") + "\n")
+        }
+        // Never says or blocks anything: it only leaves a record.
+        "Stop" => {
+            handoff::on_stop(p);
+            Answer::Silent
         }
         _ => Answer::Silent,
     }

@@ -20,11 +20,16 @@ impl State {
         ]
         .into_iter()
         .flatten()
-        .find(|dir| fs::create_dir_all(dir).is_ok())
-        .map(|dir| State { dir })
+        .find_map(Self::at)
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    /// State kept in `dir`, created if need be.
+    pub fn at(dir: PathBuf) -> Option<Self> {
+        fs::create_dir_all(&dir).ok()?;
+        Some(State { dir })
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
         let safe: String = name
             .chars()
             .map(|c| match c {
@@ -110,7 +115,7 @@ pub(crate) fn fnv1a(s: &str) -> u64 {
 }
 
 /// `git rev-parse --absolute-git-dir` without spawning git.
-fn git_dir(root: &Path) -> Option<PathBuf> {
+pub(crate) fn git_dir(root: &Path) -> Option<PathBuf> {
     for dir in root.ancestors() {
         let dot = dir.join(".git");
         if dot.is_dir() {

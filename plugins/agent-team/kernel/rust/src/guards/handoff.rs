@@ -1,0 +1,192 @@
+//! One record per session in the project's git directory, so that a session on
+//! the other side of the same machine (Windows, WSL), or beside this one, can
+//! be told what it did without anyone explaining it again (docs/adr/0011).
+
+use crate::payload::Payload;
+use crate::state::{git_dir, State};
+use crate::transcript::records_from;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const KEPT_REQUESTS: usize = 3;
+const REQUEST_CHARS: usize = 500;
+const REPLY_CHARS: usize = 1500;
+
+/// Where this project's records are, and the git directory of this checkout.
+fn locate() -> Option<(PathBuf, PathBuf)> {
+    let git = git_dir(&crate::project_root()?)?;
+    Some((git.join("agent-team").join("handoff"), git))
+}
+
+/// A session id names a file, so anything else is refused.
+fn file_name(session: &str) -> Option<String> {
+    let safe = session != "nosession"
+        && session
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    safe.then(|| format!("{session}.json"))
+}
+
+pub fn on_stop(p: &Payload) {
+    if p.agent_id().is_none() {
+        record(p);
+    }
+}
+
+fn record(p: &Payload) -> Option<()> {
+    let name = file_name(p.session())?;
+    let (dir, git) = locate()?;
+    let records = State::at(dir)?;
+    // The last record says how far the transcript has been read.
+    let old: Value = records
+        .read(&name)
+        .and_then(|r| serde_json::from_str(&r).ok())
+        .unwrap_or_default();
+    let mut first = old["first"].as_str().unwrap_or("").to_string();
+    let mut requests = strings(&old["requests"]);
+    let mut offset = old["offset"].as_u64().unwrap_or(0);
+    if let Some(transcript) = p.transcript() {
+        // Tool results are the bulk of the file and hold no request.
+        let wanted = |l: &str| {
+            (l.contains("\"user\"") && !l.contains("\"tool_result\""))
+                || l.contains("\"queued_command\"")
+        };
+        let read = records_from(transcript, offset, wanted, |r| {
+            let Some(request) = typed_request(r) else {
+                return;
+            };
+            let request = clip(&request, REQUEST_CHARS);
+            if first.is_empty() {
+                first.clone_from(&request);
+            }
+            requests.push(request);
+            if requests.len() > KEPT_REQUESTS {
+                requests.remove(0);
+            }
+        });
+        offset = read.unwrap_or(offset);
+    }
+    let body = json!({
+        "session": p.session(),
+        "updated": now(),
+        "env": environment(),
+        "cwd": p.cwd(),
+        "branch": branch(&git),
+        "first": first,
+        "requests": requests,
+        "reply": clip(p.last_reply(), REPLY_CHARS),
+        "transcript": p.transcript(),
+        "offset": offset,
+    });
+    records.write(&name, &body.to_string()).then_some(())
+}
+
+/// Blocks and records the harness writes in the user's name.
+const INJECTED: [&str; 7] = [
+    "<task-notification",
+    "<local-command-",
+    "<command-name>",
+    "<bash-stdout",
+    "<system-reminder",
+    "<ide_",
+    "[Request interrupted",
+];
+
+/// What the person typed, if this transcript record holds it. Tool results,
+/// meta records, compaction summaries, notifications and peer messages share
+/// the user role. A message sent mid-turn is stored as an attachment instead.
+fn typed_request(r: &Value) -> Option<String> {
+    let flagged = ["isMeta", "isCompactSummary", "isSidechain"]
+        .iter()
+        .any(|flag| r[*flag] == true);
+    let (origin, content) = match r["type"].as_str()? {
+        "user" => (&r["origin"], &r["message"]["content"]),
+        "attachment" if r["attachment"]["type"] == "queued_command" => {
+            (&r["attachment"]["origin"], &r["attachment"]["prompt"])
+        }
+        _ => return None,
+    };
+    // Older and headless sessions record no origin.
+    if flagged || origin["kind"].as_str().is_some_and(|k| k != "human") {
+        return None;
+    }
+    let typed = |t: &&str| !INJECTED.iter().any(|tag| t.trim_start().starts_with(tag));
+    let text = match content {
+        Value::String(s) => Some(s.as_str()).filter(typed)?.to_string(),
+        Value::Array(blocks) => {
+            let texts = blocks.iter().filter_map(|b| b["text"].as_str());
+            texts.filter(typed).collect::<Vec<_>>().join("\n")
+        }
+        _ => return None,
+    };
+    let text = slash_command(&text).unwrap_or(text);
+    Some(text.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// A typed slash command is stored as markup. A local one (`/model`) puts the
+/// name first and asks nothing of the agent, so `INJECTED` drops it.
+fn slash_command(text: &str) -> Option<String> {
+    if !text.starts_with("<command-message>") {
+        return None;
+    }
+    let tag = |name: &str| {
+        let rest = text.split_once(&format!("<{name}>"))?.1;
+        Some(rest.split_once(&format!("</{name}>"))?.0)
+    };
+    let args = tag("command-args").unwrap_or("");
+    Some(format!("{} {args}", tag("command-name")?))
+}
+
+fn strings(list: &Value) -> Vec<String> {
+    let items = list.as_array().into_iter().flatten();
+    items
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect()
+}
+
+/// At most `max` characters, keeping the start and the end: a report leads
+/// with its outcome and closes with what is left to do.
+fn clip(text: &str, max: usize) -> String {
+    let text = text.trim();
+    let len = text.chars().count();
+    if len <= max {
+        return text.to_string();
+    }
+    let head = max / 3;
+    let tail = max - head - 5;
+    let mut out: String = text.chars().take(head).collect();
+    out.push_str(" ... ");
+    out.extend(text.chars().skip(len - tail));
+    out
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn environment() -> &'static str {
+    if cfg!(windows) {
+        "Windows"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else if std::fs::read_to_string("/proc/sys/kernel/osrelease")
+        .is_ok_and(|r| r.to_ascii_lowercase().contains("microsoft"))
+    {
+        "WSL"
+    } else {
+        "Linux"
+    }
+}
+
+/// The checked-out branch, or the commit when HEAD is detached.
+fn branch(git: &Path) -> String {
+    let head = std::fs::read_to_string(git.join("HEAD")).unwrap_or_default();
+    let head = head.trim();
+    match head.strip_prefix("ref: refs/heads/") {
+        Some(name) => name.to_string(),
+        None => head.chars().take(12).collect(),
+    }
+}
