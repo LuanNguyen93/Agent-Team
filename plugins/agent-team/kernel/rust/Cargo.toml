@@ -1,6 +1,6 @@
 [package]
 name = "agent-team-hook"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "Single-process hook kernel for the agent-team plugin (docs/adr/0009)"
 # Same srcHash / --build-info stamp as the TUI. Shared rather than copied, so
