@@ -1,7 +1,7 @@
 //! The records other sessions left, and which of them are unfinished: a turn
 //! that was cut off, or one with no end recorded (docs/adr/0013).
 
-use super::handoff::{locate, now};
+use super::handoff::{locate, now, typed};
 use super::handoff_agy::HARNESS;
 use super::taken::{self, Taken};
 use crate::state::foreign_path;
@@ -119,8 +119,32 @@ fn ends_interrupted(transcript: &Path) -> bool {
         .split(|b| *b == b'\n')
         .rev()
         .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-        .find(|r| (r["type"] == "user" || r["type"] == "assistant") && r["isSidechain"] != true);
+        .find(spoken);
     last.is_some_and(|r| r["type"] == "user" && marked(&r["message"]["content"]))
+}
+
+/// A record of the conversation itself. The harness writes more after the
+/// marker, such as when the person then quits.
+fn spoken(r: &Value) -> bool {
+    let turn = r["type"] == "user" || r["type"] == "assistant";
+    let aside = r["isSidechain"] == true || r["isMeta"] == true;
+    turn && !aside && !(r["type"] == "user" && injected(&r["message"]["content"]))
+}
+
+/// All of it written by the harness. The marker is too, but it is what we seek.
+fn injected(content: &Value) -> bool {
+    let by_harness = |text: &str| !typed(&text);
+    !marked(content)
+        && match content {
+            Value::String(text) => by_harness(text),
+            Value::Array(blocks) => {
+                !blocks.is_empty()
+                    && blocks
+                        .iter()
+                        .all(|b| b["text"].as_str().is_some_and(by_harness))
+            }
+            _ => false,
+        }
 }
 
 fn marked(content: &Value) -> bool {
