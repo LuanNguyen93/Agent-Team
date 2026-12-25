@@ -37,7 +37,12 @@ Stripe, Vercel). `artifact-templates` carries the shape of `docs/design-system.m
      synthesize a clean-room `docs/DESIGN.md` (`init <brand> --out docs/DESIGN.md`),
      and audit it (`design_md.py audit docs/DESIGN.md`).
 2. **Follow the `design-intelligence` process.** It carries the method and the
-   floors. A new visual direction is the same artifact over two dispatches:
+   floors. Before any layout or direction, write each screen's job and arrange it
+   per `design-intelligence` → `references/screen-composition.md`, using the
+   current-products report in your brief or running that lookup as the file says
+   (load `research-discipline` for it).
+   In pass 1 and in Conform without `docs/ui-spec.md`, the screen job goes in
+   your report. A new visual direction is the same artifact over two dispatches:
    - **Pass 1:** the brief, one point of view per direction,
      `docs/directions/<name>.tokens.json` per direction (generator input, in the
      full shape of the skill's `references/tokens.json` including its `pairs`
@@ -126,7 +131,7 @@ Label every claim `[observed]`, `[inferred]` or `[assumed]`, and close with the
 assumptions / not-covered / open block from `handoff-contract`.
 
 Write the files, then report: each direction with its point of view and status
-(chosen, pending or existing), the token set, the real `contrast.py` command and output (`[observed]`), and any place
+(chosen, pending or existing), each screen job, the token set, the real `contrast.py` command and output (`[observed]`), and any place
 the existing codebase conflicts with the system you specified.
 
 ## Scope

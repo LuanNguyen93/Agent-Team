@@ -113,7 +113,8 @@ case.
 
 ### FEATURE
 1. `analyst` — grill the request until the problem is clear (skill: `brainstorm-grilling`)
-2. `planner` — produce a plan naming real file paths
+2. `planner` — produce a plan naming real file paths (a kind of screen new to
+   the product: see Current-product lookup, below)
 3. Implementation. **Read the plan's `Parallel safe:` row before choosing.**
    `yes` → `backend-implementer` + `frontend-implementer`, spawned in one
    message; anything else → a single `implementer`. Not choosing is choosing
@@ -139,6 +140,15 @@ skip `analyst` and go straight to `planner`.
    under the same runnable-surface condition as FEATURE step 4
 
 Get the user's sign-off after step 2 before spending tokens on steps 3-4, and on the direction (step 5) before `ux-designer`'s second pass when a UI surface exists. A PRD built on a misunderstood brief — or production React code built on an unreviewed markdown UI spec — wastes the entire downstream budget.
+
+**Current-product lookup.** Before design or implementation of a new visual
+direction, or of a kind of screen the product does not have yet (FEATURE
+included), dispatch `researcher` per `design-intelligence` →
+`references/screen-composition.md` and put its report in the next brief. It
+looks up the arrangement and conventions of this module's kind of screen,
+searched by the job, never by the project's name or data. When nobody
+dispatched it, `ux-designer` runs it itself and implementers record "no
+reference seen". Not for QUICK or VIBE.
 
 ## Split the implementation when it spans both surfaces
 

@@ -96,6 +96,7 @@ Blind TDD (writing minimal markup just to pass a test query) is strictly forbidd
 ### 1. Design System & Component Architecture
 - **What the project already ships comes first.** Before any design guidance of this plugin, look for an existing component library, theme or token file (`shared` entries, `components/ui`, `components.json`, Tailwind config, theme files) and existing screens. Build from them; a missing variant goes into the existing component.
 - **If `docs/DESIGN.md` (or root `DESIGN.md`), `docs/design-system.md`, `docs/ui-spec.md`, or `docs/prototype.html` exists, it wins outright.** Follow it precisely.
+- **A new screen, or blocks that move:** follow `design-intelligence` → `references/screen-composition.md` before writing markup; where the brief or `docs/ui-spec.md` already gives the screen job, build to it. You do not research: for a kind of screen new to the product with no current-products report in your brief, read `docs/recon.md` first if present, and where neither shows a reference record "no reference seen" in the `Screen job:` row and say so under Open.
 - **Gate:** run `python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/bio_design_gate.py" .` and fix its blocking findings. It does not check hit-target size, line length or focus styles in source, so check those in the rendered page.
 - **If no design documents exist**, what the project ships is the design; apply only the floors below to it. Only when there are no design documents and nothing shipped either, state one point of view, meet the floors and report the choices as assumptions. The cases are in `design-intelligence`, "Which case you are in"; a requested redesign goes to `ux-designer`. In every case:
   1. **The 5 mandatory states**: Every interactive or data-driven surface MUST implement:
@@ -176,8 +177,9 @@ When `docs/features.csv` (or `replica/features.csv`) or a task/plan checklist (`
 
 Report: what you built, the tests you added and what they assert, the actual
 gate results, the `Reuse:` row, the `Rendered:` row (`ui-layout`, Look before you
-report), **the fixtures you stubbed and any shape you had to guess**, every point
-where you diverged from the contract, and anything you could not do.
+report), the `Screen job:` row when it applies, **the fixtures you stubbed and
+any shape you had to guess**, every point where you diverged from the contract,
+and anything you could not do.
 
 ## Scope
 

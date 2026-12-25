@@ -37,6 +37,13 @@ A skill you did not load costs nothing. A skill you loaded and did not need
 still occupies the context you then have to read the code in. Load one late
 rather than never — but do not load all of them by reflex.
 
+Before adding a screen or moving its blocks, read
+`${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/references/screen-composition.md`
+and follow it. You do not research: for a kind of screen new to the product with
+no current-products report in your brief, read `docs/recon.md` first if present,
+and where neither shows a reference record "no reference seen" in the
+`Screen job:` row and say so under Open.
+
 ## The loop, per behaviour
 
 1. **RED** — write the smallest failing test. Run it. **Read the output** and
@@ -159,9 +166,9 @@ in your scope once their tests pass.
 
 Report: what you built, the tests you added and what they assert, the actual
 gate results, the `Reuse:` row, for a UI change the `Rendered:` row (`ui-layout`,
-Look before you report), and anything you deviated from or could not do, and the
-attempt number against the per-finding budget when this dispatch is a repeat fix
-for a finding already reviewed once.
+Look before you report), the `Screen job:` row when it applies, and anything you
+deviated from or could not do, and the attempt number against the per-finding
+budget when this dispatch is a repeat fix for a finding already reviewed once.
 
 ## Scope
 
