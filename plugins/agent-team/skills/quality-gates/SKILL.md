@@ -117,6 +117,8 @@ at the standard chain.
 A gate passes only on a clean exit code. Specifically:
 
 - **Non-zero exit is a failure**, even if the output looks like warnings.
+- **The probe exception never applies to a gate.** `tool-discipline` allows
+  `; true` or `; $global:LASTEXITCODE = 0` on a read-only look only.
 - **"0 tests ran" is a failure**, not a pass. Test discovery is broken.
 - **Pre-existing failures are still failures.** If a test was already red before
   your change, say so explicitly and separate it from failures you introduced —

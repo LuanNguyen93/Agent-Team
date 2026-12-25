@@ -1,0 +1,18 @@
+# Classes of failed tool calls. One row per class, tab-separated, LF. The first matching row wins.
+# tool: a comma-separated list of tool names, or * for any.  exit: an exit code, or * for any.
+# error_match, command_match: a plain case-sensitive substring; | means "or"; * means any.
+# @probe: the command is a read-only look whose last statement can exit non-zero by design.
+# @check: the command runs a typecheck, lint, test, build, audit or scanner.
+# real: yes = the call was wrong or something really failed; no = the exit code alone is not evidence of failure; expected = a red check is a result.
+# "modified since read" is approximate: written from analysis, not copied from a transcript.
+# Rows keyed on an error message or a literal command stay above the @check and @probe rows, and @check stays above @probe.
+id	real	tool	exit	error_match	command_match	remedy	owner
+heredoc-truncated	yes	Bash	*	unexpected EOF while looking for matching	<<	If the command is long (over about 6,000 bytes), write the content to a file with the Write tool and then run or use that file, because a long Bash heredoc is likely cut off on Windows (inferred); if it is short, this is an ordinary quoting error, so fix the quote. Do not repeat the command unchanged.	tool-discipline
+edit-stale	yes	Edit,Write	*	has not been read yet|modified since read	*	Read the file with the Read tool and then redo the edit, because you have not read it or it changed after you did.	tool-discipline
+ps-pipe-cut	yes	PowerShell	255	*	Select-Object -First|Select-Object -first|select-object -First|select-object -first|Select -First|Select -first|select -First|select -first	If a test runner was piped into `Select-Object -First` (alias `select`), there is NO result: re-run it without that cut (redirect to a file, record `$LASTEXITCODE`, then read the file) before reporting anything about it. A 255 that something else in the command raised (such as ssh) is a real error: fix that.	tool-discipline
+tool-params	yes	Read,Write,Edit,Grep,Glob,Monitor,Agent,Skill,WebFetch	*	InputValidationError	*	Load the tool's schema (ToolSearch `select:<name>` if the tool is deferred) and call it again with exactly the parameter names and required fields the schema declares.	tool-discipline
+glob-brace	yes	Grep	*	nested alternate groups are not allowed	*	Remove the nested braces from the glob: run one search per pattern, or use a single flat brace list.	tool-discipline
+blocked-wait	yes	Bash,PowerShell	*	Blocked: sleep|Blocked: Start-Sleep	*	Do not sleep to wait: start the command with run_in_background, or wait on the condition with the Monitor tool.	tool-discipline
+check-red	expected	Bash,PowerShell	*	*	@check	Treat the failing check as a result: read its output and fix the cause (a red test in TDD's red step is the intended result), and never hide the exit code with `|| true`, `; true` or by resetting `$LASTEXITCODE`.	quality-gates
+probe-exit	no	Bash	*	*	@probe	If this exit only means not found, no match or files differ, the output is complete: use it and do not retry. If stderr shows any other error (bad pattern, unreadable path, failed cd, missing required file), that is a real failure: fix it. Add `; true` only to a read-only look, never to a typecheck, lint, test, build, audit, scanner, or any command whose exit code you will report.	tool-discipline
+unknown	yes	*	*	*	*	Read the error text, change the call to address its cause, and do not repeat the identical call.	tool-discipline

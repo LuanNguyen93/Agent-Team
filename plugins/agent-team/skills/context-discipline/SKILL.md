@@ -80,7 +80,8 @@ When you summarise what happened, keep:
 
 Drop the reasoning that led there, the paths you abandoned, and the full output
 of anything that passed. A gate that passed needs one line; a gate that failed
-needs its real output.
+needs its real output. A failed tool call is waste in the context too:
+`tool-discipline` covers the ones that are predictable.
 
 ## 4. What must survive a compaction
 

@@ -245,6 +245,32 @@ class PluginIntegrity(unittest.TestCase):
             _, ref_text = frontmatter(os.path.join(ROOT, *rel))
             self.assertIn("`parallel-work`", ref_text, "/".join(rel))
 
+    def test_tool_discipline_is_short_and_fits_the_listing(self):
+        fm, text = frontmatter(os.path.join(ROOT, "skills", "tool-discipline", "SKILL.md"))
+        self.assertIn("name: tool-discipline\n", fm + "\n")
+        listed = "".join(re.findall(r"^(?:description|when_to_use):\s*(.*)$", fm, re.M))
+        self.assertTrue(listed)
+        self.assertLessEqual(len(listed), 1536)
+        self.assertLess(len(text.splitlines()), 60)
+        self.assertIn("references/shell-calls.md", text)
+
+    def test_every_agent_but_router_loads_tool_discipline(self):
+        agents_dir = os.path.join(ROOT, "agents")
+        for fn in sorted(os.listdir(agents_dir)):
+            if not fn.endswith(".md") or fn == "router.md":
+                continue
+            fm, text = frontmatter(os.path.join(agents_dir, fn))
+            self.assertIn("  - tool-discipline\n", fm + "\n", fn)
+            # plugin-shipping.test.sh reads the paragraph that says "Skill tool".
+            step0 = " ".join(p for p in text.split("\n\n")
+                             if "Skill tool" in " ".join(p.split()))
+            self.assertIn("`tool-discipline`", step0, fn)
+
+    def test_context_and_gate_skills_point_at_tool_discipline(self):
+        for skill in ("context-discipline", "quality-gates"):
+            _, text = frontmatter(os.path.join(ROOT, "skills", skill, "SKILL.md"))
+            self.assertIn("`tool-discipline`", text, skill)
+
     def test_agents_doc_table_matches_frontmatter_pins(self):
         """docs/AGENTS.md is what people read; frontmatter is what runs."""
         doc_path = os.path.join(ROOT, "..", "..", "docs", "AGENTS.md")
