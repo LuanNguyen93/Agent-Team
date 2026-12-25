@@ -161,6 +161,18 @@ class SafetyRules(unittest.TestCase):
     def test_skill_says_a_suppressor_hides_the_flag_not_the_error(self):
         self.assertIn("hides the error flag, not the error", flat(SKILL_MD))
 
+    def test_worker_cap_advice_is_only_for_test_runners(self):
+        """An out-of-memory typecheck or image build has no test workers to cap."""
+        matches = row_for("runner-unbounded")["command_match"].split("|")
+        self.assertNotIn("*", matches)
+        for runner in ("jest", "vitest", "npm test", "pnpm run test", "yarn test"):
+            self.assertIn(runner, matches)
+
+    def test_guide_does_not_call_reading_a_missing_file_a_probe(self):
+        section = flat(GUIDE).split("### probe-exit")[1].split("### ")[0]
+        self.assertNotIn("`cat` of an optional file", section)
+        self.assertIn("`[ -f x ] && cat x; true`", section)
+
     def test_heredoc_remedy_covers_the_short_command(self):
         remedy = row_for("heredoc-truncated")["remedy"]
         self.assertIn("6,000", remedy)

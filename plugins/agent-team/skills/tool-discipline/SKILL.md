@@ -21,6 +21,10 @@ A failed call costs a turn, and a retry of the same call costs another.
 - **Never on a check.** Do not add `|| true`, `; true` or
   `; $global:LASTEXITCODE = 0` to a typecheck, lint, test, build, audit,
   scanner, or any command whose exit code you will report.
+- **Test runners.** jest and vitest start about one worker per core; one uncapped
+  run on a 28-core machine had 27 workers using about 12 GB. Cap them with `--maxWorkers=N`
+  (npm: `npm test -- --maxWorkers=N`; pnpm and yarn take no `--`), or set `maxWorkers`
+  in the config. Never answer with a larger `--max-old-space-size`.
 - **Edits.** Read before Edit or Write, and read again after a script, formatter
   or generator rewrote the file. A fresh subagent has read nothing.
 - **Parameters.** Load a deferred tool's schema with ToolSearch before calling

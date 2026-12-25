@@ -14,7 +14,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Read|Edit|Write|NotebookEdit|Grep|Glob|Task|Agent|Skill|WebFetch",
+        "matcher": "Bash|PowerShell|Read|Edit|Write|NotebookEdit|Grep|Glob|Task|Agent|Skill|WebFetch",
         "hooks": [
           {
             "type": "command",
@@ -39,7 +39,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell|Edit|Write|Read|Grep|Glob",
         "hooks": [
           {
             "type": "command",

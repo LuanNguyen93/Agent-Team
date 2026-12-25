@@ -34,6 +34,19 @@ const ALONE: [&str; 9] = [
 const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "pwsh", "powershell"];
 /// Run the command that follows them.
 const PREFIXES: [&str; 6] = ["sudo", "time", "env", "nice", "timeout", "exec"];
+/// Run a command handed to them, so a check may sit among their arguments.
+const WRAPPERS: [&str; 10] = [
+    "bash",
+    "docker",
+    "kubectl",
+    "podman",
+    "powershell",
+    "pwsh",
+    "sh",
+    "ssh",
+    "wsl",
+    "zsh",
+];
 /// Printed by common runners on failure, and not by a passing run.
 const FAILED: [&str; 5] = [
     "Failed!",
@@ -256,17 +269,45 @@ fn after_heredoc<'a>(body: &'a str, end: &str) -> &'a str {
     &body[at..]
 }
 
-fn check_name(words: &[String]) -> Option<String> {
-    let mut words = words
+/// Whether a check runs anywhere in the line, including one handed to a
+/// wrapper: `docker run img sh -c 'cargo test'`.
+pub(crate) fn runs_check(command: &str) -> bool {
+    commands(command).iter().any(|(words, _)| {
+        check_name(words).is_some()
+            || invocation(words)
+                .next()
+                .is_some_and(|program| WRAPPERS.contains(&program))
+                && (1..words.len()).any(|i| {
+                    check_name(&words[i..]).is_some()
+                        || words[i].contains(' ') && runs_check(&words[i])
+                })
+    })
+}
+
+/// The words of each simple command in the line, as written but unquoted.
+pub(crate) fn simple_commands(command: &str) -> Vec<Vec<String>> {
+    commands(command)
+        .into_iter()
+        .map(|(words, _)| words)
+        .collect()
+}
+
+/// The words from the program on, without their folders: `CI=1 timeout 60
+/// /usr/bin/cargo test` runs cargo.
+fn invocation(words: &[String]) -> impl Iterator<Item = &str> {
+    words
         .iter()
-        // `CI=1 timeout 60 cargo test` runs cargo.
         .skip_while(|w| {
             w.contains('=')
                 || PREFIXES.contains(&w.as_str())
                 || w.starts_with(|c: char| c == '-' || c.is_ascii_digit())
         })
         .map(|w| w.rsplit(['/', '\\']).next().unwrap_or(w))
-        .map(|w| w.trim_end_matches(".exe").trim_end_matches(".cmd"));
+        .map(|w| w.trim_end_matches(".exe").trim_end_matches(".cmd"))
+}
+
+fn check_name(words: &[String]) -> Option<String> {
+    let mut words = invocation(words);
     let program = words.next()?;
     let is_script =
         |w: &str| w.contains("test") && [".sh", ".ps1", ".py"].iter().any(|x| w.ends_with(x));

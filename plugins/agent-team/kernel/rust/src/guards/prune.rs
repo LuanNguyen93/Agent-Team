@@ -69,7 +69,7 @@ pub fn judge(command: &str, cwd: &Path, translate: Translate) -> Option<String> 
 }
 
 /// Words that may stand before the program name.
-fn leads_in(word: &str) -> bool {
+pub(crate) fn leads_in(word: &str) -> bool {
     let assignment = word.split_once('=').is_some_and(|(name, _)| {
         !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
     });
@@ -131,8 +131,9 @@ fn pruned_in<'a>(
     named.or_else(|| git_dir(&dir))
 }
 
-/// A directory as a shell on either side might write it.
-fn resolve(base: &Path, written: &str, translate: Translate) -> Option<PathBuf> {
+/// A directory as a shell on either side might write it, if it exists.
+/// (Shared, like the tokenizer below, with the test_workers guard.)
+pub(crate) fn resolve(base: &Path, written: &str, translate: Translate) -> Option<PathBuf> {
     let literal = base.join(written);
     if literal.is_dir() {
         return Some(literal);
@@ -189,7 +190,7 @@ runs outside the command, so a prefix on the command has no effect.",
 }
 
 /// The command without here-document bodies, which are data, not commands.
-fn without_heredocs(command: &str) -> String {
+pub(crate) fn without_heredocs(command: &str) -> String {
     let lines: Vec<_> = command.lines().collect();
     let mut kept = Vec::new();
     let mut next = 0;
@@ -207,7 +208,7 @@ fn without_heredocs(command: &str) -> String {
 }
 
 /// The end words of the here-documents a line opens, in order.
-fn heredoc_ends(line: &str) -> Vec<&str> {
+pub(crate) fn heredoc_ends(line: &str) -> Vec<&str> {
     // `<<<` opens a here-string, which has no body.
     let opened = line.split("<<").skip(1).filter(|o| !o.starts_with('<'));
     opened
@@ -227,7 +228,7 @@ fn heredoc_ends(line: &str) -> Vec<&str> {
 
 /// The simple commands of a shell line, each as its words. Quoted text stays
 /// inside one word, so a message that mentions a command is not one.
-fn commands(line: &str) -> Vec<Vec<String>> {
+pub(crate) fn commands(line: &str) -> Vec<Vec<String>> {
     let mut all = vec![Vec::new()];
     let mut word: Option<String> = None;
     let mut chars = line.chars();

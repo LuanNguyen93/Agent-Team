@@ -217,6 +217,7 @@ earn.
 | `AGENT_TEAM_AUDIT_TTL_HOURS=<n>` | How long a cached audit pass stays valid (default 24) |
 | `AGENT_TEAM_SKIP_CONTEXT_GUARD=1` | Disable the context-size, delegation, tier and subagent guards |
 | `AGENT_TEAM_SKIP_BRAIN=1` | Do not recall lessons from `docs/brain` or ask for new ones |
+| `AGENT_TEAM_SKIP_FAILURE_CLASSES=1` | Set to `1` to stop the kernel from naming the class of a real failed tool call, counting failed calls by class, and repeating the frequent real ones at session start and to new subagents |
 | `AGENT_TEAM_SKIP_HANDOFF=1` | Do not record what a session did, or tell a session what others did. The records live in the project's `.git`, so a folder without one has none |
 | `AGENT_TEAM_SKIP_PARALLEL=1` | No warning when another session edited the same file, and no note that the checkout is stale |
 | `AGENT_TEAM_ALLOW_PRUNE=1` | Allow a `git worktree prune` that the hook would block because it drops worktrees made on the other side of Windows/WSL |
@@ -224,6 +225,8 @@ earn.
 | `AGENT_TEAM_CONTEXT_LIMIT=<n>` | Main-context size, in tokens, where the guards start speaking up (default 150000) |
 | `AGENT_TEAM_SUBAGENT_GROWTH=<n>` | Tokens a subagent may add to its starting context before it is told to hand back (default 60000) |
 | `AGENT_TEAM_SUBAGENT_LIMIT=<n>` | Total subagent context that triggers the same message regardless of growth (default 150000) |
+| `AGENT_TEAM_HEREDOC_LIMIT=<bytes>` | Largest Bash heredoc the guard lets through; `0` turns the guard off (default 6000 on Windows, off elsewhere). Not affected by `AGENT_TEAM_SKIP_CONTEXT_GUARD` |
+| `AGENT_TEAM_TEST_WORKERS=<n>` | Worker cap the guard suggests for a jest or vitest run that has none; `0` turns the guard off (default: CPU cores / 4, clamped to 2–4). Not affected by `AGENT_TEAM_SKIP_CONTEXT_GUARD` |
 
 Sessions on one project tell each other what they did, so switching between
 Windows and WSL on the same folder needs no re-explaining. Each turn leaves a

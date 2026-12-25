@@ -1,9 +1,11 @@
 # Classes of failed tool calls. One row per class, tab-separated, LF. The first matching row wins.
 # tool: a comma-separated list of tool names, or * for any.  exit: an exit code, or * for any.
+# The hook sees only the tools in the PostToolUseFailure matcher of hooks/hooks.json; a row may name others as doctrine.
 # error_match, command_match: a plain case-sensitive substring; | means "or"; * means any.
-# @probe: the command is a read-only look whose last statement can exit non-zero by design.
+# @probe: every command in the line only looks, none writes a file, the last one's exit is an answer, and the only complaint printed is `ls` not finding a path (required when `ls` is last). In doubt, it is not one.
 # @check: the command runs a typecheck, lint, test, build, audit or scanner.
 # real: yes = the call was wrong or something really failed; no = the exit code alone is not evidence of failure; expected = a red check is a result.
+# The hook speaks only for real=yes rows other than unknown. no and expected rows are doctrine for the reader: it only counts them.
 # "modified since read" is approximate: written from analysis, not copied from a transcript.
 # Rows keyed on an error message or a literal command stay above the @check and @probe rows, and @check stays above @probe.
 id	real	tool	exit	error_match	command_match	remedy	owner
@@ -13,6 +15,7 @@ ps-pipe-cut	yes	PowerShell	255	*	Select-Object -First|Select-Object -first|selec
 tool-params	yes	Read,Write,Edit,Grep,Glob,Monitor,Agent,Skill,WebFetch	*	InputValidationError	*	Load the tool's schema (ToolSearch `select:<name>` if the tool is deferred) and call it again with exactly the parameter names and required fields the schema declares.	tool-discipline
 glob-brace	yes	Grep	*	nested alternate groups are not allowed	*	Remove the nested braces from the glob: run one search per pattern, or use a single flat brace list.	tool-discipline
 blocked-wait	yes	Bash,PowerShell	*	Blocked: sleep|Blocked: Start-Sleep	*	Do not sleep to wait: start the command with run_in_background, or wait on the condition with the Monitor tool.	tool-discipline
+runner-unbounded	yes	Bash,PowerShell	*	JavaScript heap out of memory|ENOMEM|Cannot allocate memory	jest|vitest|npm test|npm run test|pnpm test|pnpm run test|yarn test	Cap the test runner's workers with `--maxWorkers=N` and set `maxWorkers` in the project's jest or vitest config; all tests still run; do not answer by raising `--max-old-space-size`.	tool-discipline
 check-red	expected	Bash,PowerShell	*	*	@check	Treat the failing check as a result: read its output and fix the cause (a red test in TDD's red step is the intended result), and never hide the exit code with `|| true`, `; true` or by resetting `$LASTEXITCODE`.	quality-gates
 probe-exit	no	Bash	*	*	@probe	If this exit only means not found, no match or files differ, the output is complete: use it and do not retry. If stderr shows any other error (bad pattern, unreadable path, failed cd, missing required file), that is a real failure: fix it. Add `; true` only to a read-only look, never to a typecheck, lint, test, build, audit, scanner, or any command whose exit code you will report.	tool-discipline
 unknown	yes	*	*	*	*	Read the error text, change the call to address its cause, and do not repeat the identical call.	tool-discipline

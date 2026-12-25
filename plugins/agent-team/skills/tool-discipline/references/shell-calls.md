@@ -12,6 +12,10 @@ The `real` column says what an error flag means:
 | `no` | the exit code alone is not evidence of failure | read the output and stderr: with no error there, use the output and do not retry; with one, treat it as `yes` |
 | `expected` | a typecheck, lint, test, build, audit or scanner exited non-zero | that is the result, including the red step of TDD: read it and fix the cause |
 
+The hook speaks only for a `yes` class, and never for `unknown`. A `no` or
+`expected` failure is counted and nothing is said, so judging it is your job:
+read the output.
+
 ### heredoc-truncated
 
 **Looks like:** `unexpected EOF while looking for matching` from a Bash command
@@ -96,13 +100,18 @@ notification, or use Monitor with an until-loop.
 
 **Why:** the last command of a read-only look can exit non-zero by design: `ls`
 of a path that may be missing, `grep` with no match, `cmp` or `diff` of files
-that differ, `cat` of an optional file, or `[ -f x ] && ...` as the last
-statement of a loop.
+that differ, a false `test` or `[`, or `which` and `command -v` finding nothing.
+For an optional file, use `[ -f x ] && cat x; true` or `if`: a failed `cat` is
+not an answer.
 
 **Instead:** if the exit only means "not found", "no match" or "files differ",
 the output is complete: use it and do not retry. If stderr shows any other error
 (a bad pattern, an unreadable path, a failed `cd`, a missing required file),
 that is a real failure: fix it.
+
+The hook stays silent for a probe. Judging it is your job: read the output.
+"Not found", "no match" or "files differ" is an answer; anything else is a real
+failure.
 
 Next time, end such a probe with `; true` or use `if ...; then ...; fi`; in
 PowerShell, end it with `; $global:LASTEXITCODE = 0`.
@@ -111,8 +120,44 @@ PowerShell, end it with `; $global:LASTEXITCODE = 0`.
 typecheck, lint, test, build, audit, a scanner, or any command whose exit code
 you will report. A gate passes only on its own clean exit (`quality-gates`).
 
-**For a matcher:** `@probe` must never match a command that contains a check.
-`check-red` sits above `probe-exit` so the strict row wins when both match.
+**For a matcher:** `@probe` only chooses the count a failure goes to. It matches only when every command in the line is such a
+look, or `cd`, `echo`, `printf`, `head`, `tail`, `wc`, `cut`, `true` or `pwd`;
+nothing is written to a file and there is no heredoc; the last command's exit is
+one of the above; and no look or shell signs a complaint (`name: ...`) except a
+last `ls` reporting `No such file or directory`, which such an `ls` must show; a
+line that opens with `(eval):` or `zsh:` is a complaint too. One
+`git`, script, build or `set -e` in the line and it is not a probe. So a
+command that contains a check never matches, and `check-red` sits above
+`probe-exit` as well.
+
+### runner-unbounded
+
+**Looks like:** `JavaScript heap out of memory`, `ENOMEM` or `Cannot allocate
+memory` from a jest or vitest run, or the guard's block telling you to add a
+worker cap before the command runs.
+
+**Why:** jest and vitest start about one worker per CPU core by default. On a
+28-core machine one uncapped run was measured with 27 workers at about 435 MB
+each: roughly 12 GB.
+
+**Instead:** cap the workers on the command line. Every test still runs.
+
+```
+npx jest --maxWorkers=N
+npx vitest run --maxWorkers=N
+npm test -- --maxWorkers=N
+pnpm run test --maxWorkers=N
+yarn test --maxWorkers=N
+```
+
+npm needs the `--` so the flag reaches the script. pnpm and yarn must NOT have
+it: they would pass the `--` on, and the runner would read the flag as a file
+pattern.
+
+The durable fix is `maxWorkers` in the project's jest or vitest config, so
+every run is capped. Do not answer this error by raising `--max-old-space-size`:
+that asks for more memory per worker rather than fewer workers. Capping workers
+never skips a test.
 
 ### check-red
 

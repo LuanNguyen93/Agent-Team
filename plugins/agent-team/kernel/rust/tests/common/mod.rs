@@ -133,9 +133,12 @@ impl Env {
             "AGENT_TEAM_SUBAGENT_GROWTH",
             "AGENT_TEAM_MAX_FILE_LINES",
             "AGENT_TEAM_SKIP_BRAIN",
+            "AGENT_TEAM_SKIP_FAILURE_CLASSES",
             "AGENT_TEAM_SKIP_HANDOFF",
             "AGENT_TEAM_SKIP_PARALLEL",
             "AGENT_TEAM_ALLOW_PRUNE",
+            "AGENT_TEAM_HEREDOC_LIMIT",
+            "AGENT_TEAM_TEST_WORKERS",
             "OBSIDIAN_VAULT_PATH",
             "CLAUDE_PLUGIN_ROOT",
             // The tests may run inside either tool.

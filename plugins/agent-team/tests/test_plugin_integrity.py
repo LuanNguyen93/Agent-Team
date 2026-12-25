@@ -523,6 +523,22 @@ class PluginIntegrity(unittest.TestCase):
         with open(os.path.join(ROOT, "commands", "ship.md"), encoding="utf-8") as fh:
             self.assertIn("anything else on this branch", fh.read())
 
+    def test_pre_tool_hook_sees_powershell_calls(self):
+        """The worker-cap guard judges PowerShell too; unmatched, it never runs."""
+        with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as fh:
+            entries = json.load(fh)["hooks"]["PreToolUse"]
+        matched = [name for e in entries for name in e["matcher"].split("|")]
+        self.assertIn("PowerShell", matched)
+
+    def test_failure_hook_sees_every_classified_tool(self):
+        """The failure classifier only hears the tools this matcher names."""
+        with open(os.path.join(ROOT, "hooks", "hooks.json"), encoding="utf-8") as fh:
+            entries = json.load(fh)["hooks"]["PostToolUseFailure"]
+        matched = {name for e in entries for name in e["matcher"].split("|")}
+        self.assertEqual(
+            {"Bash", "PowerShell", "Edit", "Write", "Read", "Grep", "Glob"}, matched
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

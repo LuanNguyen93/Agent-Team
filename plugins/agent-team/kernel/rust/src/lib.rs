@@ -15,8 +15,9 @@ pub mod state;
 pub mod transcript;
 
 use guards::{
-    attribution, budget, capture, delegation, file_length, handoff, handoff_notes, heavy_load,
-    open_turn, prune, recall, stale, subagent, takeover, tier, told, touched,
+    attribution, budget, capture, delegation, failures, file_length, handoff, handoff_notes,
+    heavy_load, heredoc, open_turn, prune, recall, stale, subagent, takeover, test_workers, tier,
+    told, touched,
 };
 use payload::Payload;
 use state::State;
@@ -34,6 +35,7 @@ pub(crate) struct Switches {
     pub context_guards: bool,
     pub brain: bool,
     pub handoffs: bool,
+    pub failure_classes: bool,
 }
 
 impl Switches {
@@ -42,6 +44,7 @@ impl Switches {
             context_guards: !env_flag("AGENT_TEAM_SKIP_CONTEXT_GUARD"),
             brain: !env_flag("AGENT_TEAM_SKIP_BRAIN"),
             handoffs: !env_flag("AGENT_TEAM_SKIP_HANDOFF"),
+            failure_classes: !env_flag("AGENT_TEAM_SKIP_FAILURE_CLASSES"),
         }
     }
 }
@@ -60,7 +63,17 @@ pub fn handle(event: &str, p: &Payload) -> Answer {
             notes.extend(tool_passed(p, state, on));
             envelope(event, &notes)
         }
-        "PostToolUseFailure" if on.brain => envelope(event, &command_failed(p, state)),
+        "PostToolUseFailure" => {
+            let mut notes = Vec::new();
+            if on.failure_classes {
+                notes.extend(failures::on_failure(p, state));
+            }
+            // The brain learns from shell commands only.
+            if on.brain && p.tool() == "Bash" {
+                notes.extend(command_failed(p, state));
+            }
+            envelope(event, &notes)
+        }
         "UserPromptSubmit" => {
             // Before the new turn is recorded: telling closes the old one.
             let mut notes: Vec<String> = taken_over(p, on).into_iter().collect();
@@ -121,6 +134,9 @@ pub(crate) fn session_started(p: &Payload, state: Option<&State>, on: Switches) 
         notes.extend(handoff_notes::on_start(p, state));
     }
     notes.extend(stale::on_start());
+    if on.failure_classes {
+        notes.extend(failures::reminders());
+    }
     notes
 }
 
@@ -132,6 +148,8 @@ pub(crate) fn taken_over(p: &Payload, on: Switches) -> Option<String> {
 fn pre_tool(p: &Payload, state: Option<&State>, on: Switches) -> Answer {
     let mut blocks: Vec<String> = attribution::check(p).into_iter().collect();
     blocks.extend(prune::check(p));
+    blocks.extend(heredoc::check(p));
+    blocks.extend(test_workers::check(p));
     let mut nudge = None;
     if on.context_guards {
         blocks.extend(heavy_load::check(p, state));
@@ -150,6 +168,9 @@ fn pre_tool(p: &Payload, state: Option<&State>, on: Switches) -> Answer {
     }
     if on.brain {
         notes.extend(recall::on_subagent_start(p, state));
+    }
+    if on.failure_classes {
+        notes.extend(failures::on_subagent_start(p, state));
     }
     notes.extend(touched::check(p, state));
     notes.extend(taken_over(p, on));
