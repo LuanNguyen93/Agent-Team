@@ -18,7 +18,7 @@ Whenever the user prompts `/build <request>`, `build <request>`, or requests to 
    - **Tier 0 — Deterministic CLI (`0` tokens)**: `fast_router.py --offline`, `context_kernel.py`, `kernel_forge.py`, `run-gates.sh`.
    - **Tier 1 — Router / Triage (`flash_lite` & `flash`)**: `router` (`flash_lite`), wide search/fetch folding, and diff/log checks. Gate execution is Tier 0 (`run-gates.sh`), not a model.
    - **Tier 2 — Planning, Core TDD Implementation & Fresh-Context Review (`inherit` -> Gemini 4 Hydrogen)**: `analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `researcher`, `reviewer`, and `qa-verifier` (driving the app and checking acceptance criteria is judgment, not a gate check).
-   - **Tier 3 — System Architecture & Strike-2 RCA Escalation (`pro` or Hydrogen `xhigh`)**: Reserved strictly for `architect` (system design/ADRs) and `debugger` (only after Two-Strike repeated failure).
+   - **Tier 3 — System Architecture & Strike-2 RCA Escalation (`pro` or Hydrogen `xhigh`)**: Reserved strictly for `architect` (system design/ADRs) and `debugger` (only on a gate failure or a fix that did not hold).
    - Limit handoff reports to 30-60 lines.
    - Query CodeGraph/AST skeleton (`context_kernel.py skeleton` / `prefix-pack`) before reading entire files.
    - Never write code before an approved plan (except on `QUICK` tier).

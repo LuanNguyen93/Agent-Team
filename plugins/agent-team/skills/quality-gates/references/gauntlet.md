@@ -58,12 +58,26 @@ Neither is restated here; run the one that matches the surface.
 ## Risk scaling
 
 Which of the layers above run is decided by what the change touches, not by
-its line count:
+its line count. Answer in order, yes / no / unknown; the first yes wins. Try to
+settle an unknown with at most 2 reads before taking its unknown path.
 
-| Risk | Examples | What runs |
-|---|---|---|
-| Cosmetic | copy, styling, comments, renames with no behaviour change | standard chain only |
-| Elevated | money, auth, personal data, concurrency, migrations | standard chain + full gauntlet |
+The levels, a closed set:
+
+- `ELEVATED`: a wrong result here harms money, access, people's data or data
+  integrity. It is not "a big diff".
+- `COSMETIC`: nothing can differ at runtime. It is not a small behaviour change,
+  and not a change to prompts or config that an agent reads.
+- `ORDINARY`: behaviour can differ, outside the elevated-risk categories. It is
+  not a reason to skip the test.
+
+| Rule | Question | Level | Gates | `reviewer` model | `qa-verifier` | If unknown |
+|---|---|---|---|---|---|---|
+| G1 | Does it touch money, auth or permissions, personal data, concurrency, migrations, or destroy or overwrite data? | `ELEVATED` | standard chain + full gauntlet | opus | when a runnable surface exists | `ELEVATED` |
+| G2 | Can nothing differ at runtime (copy, styling, comments, renames with no behaviour change)? | `COSMETIC` | standard chain only | default | no, unless a UI diff has no render evidence | go to G3 |
+| G3 | default: everything else | `ORDINARY` | standard chain + a test of the changed behaviour | default | when a runnable surface exists | - |
+
+Review runs at every level. For an `OPERATION` only G1 applies, else
+`ORDINARY`. The record is `[risk/G<n>; saw: <fact>; unknown: <none|what>]`.
 
 A one-line diff in a payment amount calculation or a session-expiry check
 carries elevated risk regardless of size — run the gauntlet on it. A five-

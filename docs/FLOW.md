@@ -5,6 +5,13 @@
 The router picks the smallest tier that fits. Over-planning a bug fix wastes the
 user's time; under-planning a system produces code nobody can maintain.
 
+The kind of request is classified first: `QUESTION`, `DIAGNOSIS`, `OPERATION`
+and `UNCLEAR` take no build tier, `VIBE` is a mode the user declares, and only
+the three tiers below enter the diagram. Risk is recorded separately on three
+levels (`ELEVATED`, `COSMETIC`, `ORDINARY`). After a review or gate failure the
+next step comes from the loop table (L1-L10), counted by
+`scripts/loop_ledger.py`.
+
 ```
                         /build <request>
                               |

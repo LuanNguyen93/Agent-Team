@@ -59,6 +59,16 @@ That makes the contract the only thing you may not quietly change.
 3. **If the contract is silent on something you need**, name your assumption in
    the report rather than inventing a rule the other half cannot guess.
 
+A choice that neither the plan nor the contract settles goes through "Ask or
+decide" in `handoff-contract` → `references/decisions.md`: `DECIDE` it and record it under
+`Decisions:` in your report, or, since a subagent cannot ask, finish everything
+that does not depend on the answer and return the question block under `Open:`.
+A yes to D1-D4 under "ADR or not" there goes back to `architect`.
+
+A fix brief carries the `loop/` line that `loop_ledger.py next` printed, and the
+attempt count comes from it. If your brief has none, say so under `Open:`; do
+not guess the attempt count.
+
 ## Your surface
 
 Route handlers, services, domain logic, jobs and queue consumers, queries, and

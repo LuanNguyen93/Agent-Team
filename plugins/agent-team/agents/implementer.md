@@ -68,6 +68,16 @@ Execute the plan you were given. When you discover the plan cannot work — a fi
 is not as described, an assumption is false — **stop and report it** rather than
 improvising a different design. Small deviations are fine; announce them.
 
+A choice the plan does not settle goes through "Ask or decide" in
+`handoff-contract` → `references/decisions.md`: `DECIDE` it and record it under
+`Decisions:` in your report, or, since a subagent cannot ask, finish everything
+that does not depend on the answer and return the question block under `Open:`.
+A yes to D1-D4 under "ADR or not" there goes back to `architect`.
+
+A fix brief carries the `loop/` line that `loop_ledger.py next` printed, and the
+attempt count comes from it. If your brief has none, say so under `Open:`; do
+not guess the attempt count.
+
 ## Match the codebase
 
 Write code that reads like the code around it: same naming, same structure, same

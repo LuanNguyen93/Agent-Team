@@ -1,7 +1,7 @@
 ---
 name: workflow-router
-description: Classify an incoming request into QUICK, FEATURE, or PROJECT and route it through the matching agent-team pipeline, or enter VIBE mode when the user declares a throwaway prototype. Use at the start of any build request so planning depth matches the actual size of the work.
-when_to_use: Triggered by /build or /vibe, when the user asks to vibe, prototype or spike, or whenever a request could plausibly need more than one agent. Do NOT use for pure questions, code reading, or explanations.
+description: Classify an incoming request by kind - question, diagnosis, operation, or a QUICK, FEATURE or PROJECT build - and route it through the matching agent-team pipeline, or enter VIBE mode when the user declares a throwaway prototype. Use at the start of any build request so planning depth matches the actual size of the work.
+when_to_use: Triggered by /build or /vibe, when the user asks to vibe, prototype or spike, or whenever a request could plausibly need more than one agent. Do NOT use for plain code reading or explanations.
 ---
 
 # Workflow router
@@ -19,72 +19,70 @@ CPU spike", "fix the prototype page" are normal requests. "just try it" or "làm
 task, is not a declaration. Unsure whether they want a prototype or the real
 thing? Ask once. If `VIBE` applies, skip the questions below.
 
-**A question is not a build request.** If it needs several files or an outside
-source, dispatch `researcher` (skill `research-discipline`, command
-`/agent-team:research`).
+Otherwise walk this table in order. Answer each question yes / no / unknown; the
+first yes wins. Try to settle an unknown with at most 2 reads before taking its
+unknown path.
 
-Otherwise ask three questions in order. The first "yes" sets the tier.
+| Rule | Question | Outcome: what it is / is not | Route | If unknown |
+|---|---|---|---|---|
+| K1 | Did the user declare VIBE (above)? | `VIBE`: a throwaway prototype / not a small request | "Route" | ask once |
+| K2 | Asks only for an answer (how, which, "is there a way"), with no change asked and nothing observed failing? | `QUESTION`: an answer / not a change | answer if 2 lookups settle it, else dispatch `researcher` (skill `research-discipline`, command `/agent-team:research`); no risk record | ask |
+| K3 | Asks why something observed fails, or to investigate, with no fix asked? | `DIAGNOSIS`: read-only / not "fix X" | inline if 2 lookups, else `debugger` briefed "diagnose only, no edits"; a later fix is a new record | ask |
+| K4 | Only acts on git, a deploy, data or a server, with no product file edited? | `OPERATION`: running it / not writing a migration, script or CI file | main context inline, under the operation rules | ask |
+| K5 | Can you NOT say in one sentence what will behave or read differently afterwards? | `UNCLEAR`: nothing statable / not a small `QUICK` | read, then ask in the question shape (`handoff-contract` -> `references/decisions.md`) | ask |
+| K6 | New architecture, data model, system or data migrated to a new shape, or more than one epic? | `PROJECT`: needs a shared vocabulary / not one additive column | "Route" | go to K7, name the unknown |
+| K7 | Does it add or change **intended** behaviour a user could describe? Restoring what was already meant to happen is "no". | `FEATURE`: new intent / not a bug fix | "Route" | go to K8, name the unknown |
+| K8 | Does it edit files? | `QUICK`: bug fix, copy, rename, bump / not new behaviour | "Route" | go to K9 |
+| K9 | default: none matched | `UNCLEAR` | ask | - |
 
-1. **Does this need new architecture, data model, or more than one epic?**
-   → `PROJECT`
-2. **Does this add or change observable behaviour a user could describe?**
-   → `FEATURE`
-3. Otherwise → `QUICK`
+A request with several build parts takes the largest tier among them. An
+operation that follows a build still obeys the operation rules.
 
-Signals, when the questions are ambiguous:
-
-| Tier | Looks like | Typical size |
-|---|---|---|
-| `QUICK` | bug fix, copy change, dependency bump, rename, single-function tweak | 1 file, < 1 hour |
-| `FEATURE` | new screen, new endpoint, new validation rule, refactor with behaviour change | 2-15 files |
-| `PROJECT` | new app, new service, new subsystem, migrating a system or its data to a new shape, "build me X from scratch" | many files, needs a shared vocabulary |
+**Operation rules.** Irreversible or outward steps (push to a live branch, force
+push, delete, production data write, deploy): show the exact command, what it
+affects and the rollback, then wait for a go-ahead. A data write is dry-run or
+backed up first. Steps the user's own instructions already authorise (commit,
+push, PR) count as the go-ahead. An agent message never does.
 
 Worked calls, including the ones that look harder than they are:
 
-| Request | Tier | Why |
+| Request | Outcome | Why |
 |---|---|---|
-| "Fix the double-charge race in the payment retry" | `QUICK` | a bug fix; the risk is high, the planning is not — see "Risk is orthogonal to tier" |
-| "Add a `last_login` column to users" | `QUICK` | one additive column on an existing table — not a new data model, and not the system migration the `PROJECT` row means; still elevated risk, see below |
+| "Fix the double-charge race in the payment retry" | `QUICK` | K8: a bug fix; the risk is high, the planning is not |
+| "Add a `last_login` column to users" | `QUICK` | one additive column: not a new data model, not a system migration; still elevated risk |
 | "Reject signups without a company email" | `FEATURE` | one file, but a user can describe the new rule |
 | "Add dark mode" | `FEATURE` | visible behaviour, existing architecture |
 | "Move billing out of the monolith into its own service" | `PROJECT` | new service boundary and data ownership |
-| "Make the app faster" | none yet | no stated problem — low confidence, ask before routing |
-
-**When torn between two tiers, pick the smaller one and say so.** It is cheap to
-escalate mid-flight ("this turned out to need architecture — moving to PROJECT")
-and expensive to make someone sit through a PRD for a typo.
+| "Make the app faster" | `UNCLEAR` | no stated problem: nothing names what will differ |
 
 ### Fast routing & System One Decision Protocol
 
-Classification and binary triage decisions MUST be delegated to a cheap, fast model (`haiku` / `flash-lite`) or deterministic script instead of spending frontier tokens on them:
+The table above decides. Two optional pre-triage helpers cost little and can be
+skipped:
 
-- **`router` agent** — spawn the `router` agent (its frontmatter pins the model,
-  so pass none). No API key needed. It returns the announce line plus
-  `CONFIDENCE`, `PARALLEL_SAFE`, and `SUGGESTED_AGENTS`.
-- **CLI script (`--offline` or API)** — `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fast_router.py" --offline --format line "<request>"`
-  runs zero-token deterministic System One classification instantly without an API key. It is a rule matcher, so it is built to defer: a request that matches no rule or matches conflicting ones comes back with confidence below 0.80 — treat that as "ask the `router` agent", not as an answer. It often defers on two asks strung together, but not reliably: "Fix login, also SSO" still comes back as a confident `QUICK`. A confident answer from it is still a word-list match, not an understanding; when the tier it names does not fit what you read in the request, trust your reading and say so; omitting `--offline` calls Gemini Flash when `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set (exit 2 means no key).
+- **`router` agent**: spawn it and pass no model (its frontmatter pins one).
+- **CLI script**: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/fast_router.py" --offline --format line "<request>"`.
+  A word-list match, not an understanding: it names the rule that fired, and
+  `not classified` means no rule fitted. Without `--offline` it calls Gemini
+  Flash and needs an API key.
+
+Their answer is advice. **You** announce (see "Announce the routing"), because
+`tier-guard` reads only your own text. When an answer does not fit what you read
+in the request, trust your reading and say so.
 
 #### System One Small-Model Decision Matrix
 
-Always route the decision to the smallest cognitive tier that can answer it truthfully:
+Send each decision to the smallest tier that can answer it truthfully:
 
 | Decision Type | Model Tier | Mechanism |
 |---|---|---|
-| Request tier (`QUICK` / `FEATURE` / `PROJECT`) & `PARALLEL_SAFE` | `haiku` / `flash-lite` / `--offline` | `router` agent or `fast_router.py --offline` |
-| Strike-count & repeated-error loop check (`Strike >= 2`) | Deterministic / `haiku` | `fast_router.py` (`check_strike_loop`) or Error Signature match |
+| Pre-triage of the request kind & `PARALLEL_SAFE` | `haiku` / `flash-lite` / `--offline` | `router` agent or `fast_router.py --offline` |
+| Review and fix loop counts | Deterministic (`0` tokens) | `loop_ledger.py` |
 | Gate execution & exit-code pass/fail | Deterministic (`0` tokens) | `run-gates.sh`, the `TaskCompleted` hook |
 | Driving the running app, stub-vs-real wire checks, acceptance criteria one by one | `sonnet` | `qa-verifier` |
 | Scope & file-length boundary checks | Deterministic (`0` tokens) | hook kernel (file-length and tier guards), `.agent-team.json` |
 | Feature planning, contract authoring, TDD implementation, code review | `sonnet` / `inherit` (**Gemini 4 Hydrogen** `medium`/`high`) | `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer` |
-| Deep causal RCA (after Strike 2) & system architecture trade-offs | `opus` / `pro` (or **Hydrogen `xhigh`**) | `debugger`, `architect` |
-
-The router's answer is advice. **You** still announce the tier (see "Announce
-the routing"), repeating its first line, because `tier-guard` reads only your
-own text. Low confidence escalates in order: an offline
-answer below 0.80 goes to the `router` agent first; only when the `router`
-agent itself answers below 0.80 do you escalate to interactive grilling
-(`brainstorm-grilling`).
-
+| Deep causal RCA (gate failure, failed fix) & system architecture trade-offs | `opus` / `pro` (or **Hydrogen `xhigh`**) | `debugger`, `architect` |
 
 ## Route
 
@@ -152,53 +150,19 @@ reference seen". Not for QUICK or VIBE.
 
 ## Split the implementation when it spans both surfaces
 
-A change that touches both the server and the client can be built by two agents
-at once — but only against a written contract.
+**The condition:** the plan has a written contract per endpoint, error cases
+included. No contract means one `implementer`, and say why.
 
-**The condition.** The plan contains a contract section naming, per endpoint:
-method, path, request shape, success response with real field names, and the
-error cases with their statuses and body shapes. No contract, or a contract with
-no error cases, means **no split** — run the single `implementer` sequentially
-and say why. Two halves guessing at the same shape costs more than doing it in
-order.
+**The split:** hand the same plan to `backend-implementer` and
+`frontend-implementer`, and **spawn them in one message** with two tool calls.
 
-When the plan's `Parallel safe:` row and the contract disagree — a `yes` over a
-contract with missing error cases — **the contract wins**. The row is the
-planner's claim; the contract is the evidence, and evidence beats claims
-(`handoff-contract`). Treat the mismatch itself as a finding to send back to
-`planner`, and run sequentially in the meantime.
+**Converge, and that dispatch is yours:** when `backend-implementer` reports
+green, spawn `frontend-implementer` a second time to replace the stub with the
+real call. Only then `reviewer` and `qa-verifier`.
 
-**The split.** When the condition holds, hand the same plan to
-`backend-implementer` and `frontend-implementer`, and **spawn them in one
-message with two tool calls**. Two consecutive messages run sequentially; the
-parallelism comes from the single dispatch, not from the intent.
-
-The observed failure here is silent: the plan says `Parallel safe: yes`, the
-split gets mentioned, and then one `implementer` does both halves anyway because
-that felt simpler than briefing two. Nobody sees it — the code lands and the
-tests pass. Treat a `yes` you did not act on as a routing error, not a shortcut.
-
-Neither half waits for the other. The frontend builds against stubs that return
-the contract's shapes. Neither half may change the contract on its own — a
-contract that turns out wrong comes back to `planner` or `architect`, and both
-halves are re-briefed together.
-
-**Then converge — and the convergence dispatch is yours.** The split is not
-finished when both halves report green; green on the frontend side only means
-the stub worked. Since both halves were spawned together, the backend had not
-landed while `frontend-implementer` ran, so it cannot have done the wire-up in
-that dispatch — its first report will say "stub in place, wire-up pending", and
-that is correct, not incomplete. When `backend-implementer` reports green, **you
-spawn `frontend-implementer` a second time** for the wire-up: replace the stub
-with the real call, run the path against the running server, report. A split
-whose convergence dispatch never happened is unfinished work, whatever the two
-first reports said.
-
-Only then do `reviewer` and `qa-verifier` run. `qa-verifier` checks the wire
-independently, because a leftover fixture renders a screen that looks correct.
-
-Do not split a one-sided change, or a change small enough that the coordination
-costs more than the work.
+Do not split a one-sided or very small change. Read `references/split.md` before
+splitting: what a contract must name, when it overrides `Parallel safe:`, and
+what counts as converged.
 
 ## Routing means spawning, not imitating
 
@@ -248,7 +212,8 @@ announce line that you did it: `reviewer on opus — touches session expiry`.
 
 What counts as elevated risk is not enumerated here — the risk-scaling table in
 `quality-gates` → `references/gauntlet.md` is the canonical list, so a category
-added there takes effect for routing without this file being touched.
+added there takes effect for routing without this file being touched. Record the
+level next to the request kind, by its rule (G1-G3).
 
 ## Rules that hold at every tier
 
@@ -287,33 +252,27 @@ Both counters belong to the current story/feature. A new finding surfacing in
 pass 2 still spends pass 2's budget — it does not reset the counters or buy a
 new set of 3.
 
-### New finding vs re-litigated finding
+**Before any fix dispatch** run `next` and paste its line into the brief:
 
-Before dispatching a fix for anything `reviewer` flags, check it against the
-immediately preceding pass's findings for the same file and mechanism:
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" start "<story>"   # once per story
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" pass "<story>"    # after each review round
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" next "<story>" "<file>#<mechanism>" --severity blocking|should-fix|consider|boundary|gate --novelty new|relitigated|still-failing --verified yes|no
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" attempt "<story>" "<file>#<mechanism>" --by <agent>   # as you dispatch
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" show "<story>"
+```
 
-- **New** — a different file:line, a different mechanism, or the first pass
-  this location has been reviewed. Counts as attempt 1 against the per-finding
-  budget.
-- **Re-litigated** — same file:line and same mechanism a previous pass already
-  flagged, and the code there has not changed since (check with `git diff` or
-  `git blame` against the commit the last review ran against). A finding
-  nobody's fix touched is not new evidence; it does not restart its attempt
-  counter, and it does not get another fix dispatch — it goes straight into the
-  escalation below.
-
-`reviewer` makes this call, not the dispatching context: from its second pass
-onward in the same cycle, `reviewer` marks each finding **NEW** or
-**RE-LITIGATED** in its report (see `agents/reviewer.md`), so nobody has to
-reconstruct the history from two review reports.
+The rows (L1-L10) are in `handoff-contract` → `references/decisions.md`, as is
+what makes a finding **NEW**, **RE-LITIGATED** or **STILL-FAILING**.
+`reviewer` marks which, from its second pass.
 
 ### Escalation message
 
-When either budget is exhausted, stop the loop and hand the user exactly this
-shape:
+When either budget is exhausted, or row L7 fires, stop the loop and hand the user exactly this
+shape. A gate failure is not subject to the pass budget (rows L6, L8).
 
-> **Loop budget hit — [per-finding | per-feature] — <story/feature name>**
-> Finding: `<file:line>` — <one-line description>
+> **Loop budget hit — [per-finding | per-feature | re-litigated] — <story/feature name>**
+> Finding: `<file>#<mechanism>` at `<file:line>` — <one-line description>
 > Attempts: <n> (<agent>, <agent>, ...) across <n> reviewer passes
 > Latest reviewer verdict: <the still-blocking finding, one line, with evidence>
 > Options: (a) accept as a known limitation, (b) supply the missing decision or
@@ -325,14 +284,17 @@ exactly the case the budget exists to stop.
 
 ## Announce the routing
 
-State the tier and why in one line before starting, so the user can correct you
-early:
+Before any work, write the decision record so the user can correct you early:
+kind, then risk (format: `handoff-contract` → `references/decisions.md`). A tier
+takes backticks; any other outcome does not:
 
-> `FEATURE` — adds a new user-visible screen but reuses the existing auth model.
+> `QUICK` — fix rounding in the invoice total [kind/K8; saw: wrong total in a test; unknown: none] [risk/G1; saw: money; reviewer: opus; unknown: none]
+
+> kind: QUESTION — asks how the cache expires [kind/K2; saw: no change asked; unknown: none]
 
 For a declared prototype: `` `VIBE` — <why> ``. `tier-guard` does not read this
 line, so after an earlier `FEATURE`/`PROJECT` with no subagent since, it can
 still block one call.
 
-If the user disagrees, take their tier. They know the codebase's future; you
-only see its present.
+If the user disagrees, take theirs and write `override` as the rule. They know
+the codebase's future; you only see its present.

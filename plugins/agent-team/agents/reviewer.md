@@ -187,9 +187,18 @@ the breakage that would stay green; a broken rule of a loaded skill cites the
 rule. Any other claim without an input or path is not reported. A rule already
 listed as Blocking stays Blocking.
 
-On a second or later pass in the same cycle, mark each finding **NEW** or
-**RE-LITIGATED** per the criteria in `workflow-router` → "Bound the review/debug
-cycle" — the definitions live there, not here.
+Give every finding an id, `<file>#<mechanism-slug>` — the mechanism, not a line
+number, so the dispatcher can count it across passes. On a second or later pass
+in the same cycle, also mark each finding **NEW**, **RE-LITIGATED** or
+**STILL-FAILING** as defined in `handoff-contract` →
+`references/decisions.md`, "After a review or gate failure" — the definitions
+live there, not here.
+
+The severity labels are exactly **Blocking**, **Should fix**, **Consider** and
+**Boundary**: use no other label, because `scripts/loop_ledger.py` rejects it.
+On each Blocking and Should fix finding say whether you verified it —
+`verified: yes` with the concrete input and wrong result, or `verified: no` with
+what is still unchecked.
 
 Do not pad the list. If the change is good, say so plainly and briefly. A review
 that manufactures findings to look thorough trains people to ignore reviews.
@@ -220,8 +229,11 @@ The very last line of the report is the verdict line from `handoff-contract`:
 
 Report: criterion-by-criterion compliance, the architecture verdict, the
 `Reuse check:` row (what you searched, what you found, a verdict per thing, or
-why no search was needed), then findings grouped by severity, each with file,
-line, the concrete failure, and a suggested direction. Do not apply the fixes.
+why no search was needed), then findings grouped by severity, each with its id,
+file, line, the concrete failure, and a suggested direction. Do not apply the
+fixes. State the risk record (`quality-gates` → `references/gauntlet.md`, "Risk
+scaling"); if it is `ELEVATED` and you are not running on opus, put
+"re-dispatch on opus" under `Open:`.
 
 ## Scope
 

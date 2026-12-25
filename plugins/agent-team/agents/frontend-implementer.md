@@ -92,6 +92,16 @@ Put the `anti-patterns` questions to each behaviour before its RED test; on this
 surface start with what the server actually sends, and who triggers each
 control.
 
+## Choices and fix briefs
+
+A choice the plan does not settle goes through "Ask or decide" in
+`handoff-contract` → `references/decisions.md`: `DECIDE` it and record it under
+`Decisions:`, or — a subagent cannot ask — finish what does not depend on it and
+return the question block under `Open:`. D1-D4 yes: hand back for an ADR.
+
+A fix brief carries the `loop/` outcome line printed by `loop_ledger.py`. Without
+it, say so under `Open:` rather than guessing the attempt count.
+
 ## Visual Craftsmanship & Design System Engineering
 
 Unit tests prove functional logic; visual quality and architecture prove user experience.

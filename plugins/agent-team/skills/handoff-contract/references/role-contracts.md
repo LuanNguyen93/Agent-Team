@@ -4,6 +4,8 @@ Each role's consumer needs specific fields. Produce these, in this order, after
 whatever narrative the role calls for. Every shape ends with the closing block
 from `SKILL.md`.
 
+Decision records, ask-or-decide, ADR and loop tables: `decisions.md`.
+
 ## The verdict line
 
 A role that judges something — `reviewer`, `qa-verifier`, `debugger` — ends
@@ -105,9 +107,11 @@ Rendered:              UI changes only - screen, width, extreme content used, sc
 Screen job:            new or rearranged screens only - module, who, job, how often, where; kind; steps; data volume and deciding fields; block order; primary action; rules with source; references (or no reference seen); unknowns [assumed]
 Gate results:          command, exit code, real output
 Task sync status:      <checked>/<total> [x] in docs/tasks.md|plan.md|stories (via task_sync.py)
-Strike count:          <n>/2 (include Failed-Hypothesis Ledger if n >= 1)
+Loop line:             the `loop/` line from the brief, or `no loop line in brief`;
+                       add the Failed-Hypothesis Ledger when a fix failed
 Blast radius:          touched files, layers, and callers affected
 Spec approved:         yes / no — no downgrades the report's confidence
+Decisions:             each `DECIDE` record, or none
 Deviated from plan:    what and why
 Could not do:
 ```
@@ -148,8 +152,10 @@ role exists to prevent.
 
 ```
 Criteria:              each one met / partially met / missed
-Findings by severity:  blocking, should fix, consider
-  each: file:line, the concrete failure (input → wrong result), a direction
+Findings by severity:  blocking, should fix, consider, boundary
+  each: id `<file>#<mechanism>`, file:line, the concrete failure (input → wrong result), a direction;
+        NEW / RE-LITIGATED / STILL-FAILING from the second pass;
+        on blocking and should fix, verified: yes|no
 Reuse check:           each job the diff's new code does: searched, found, verdict, or why no search was needed
 ```
 
@@ -203,6 +209,7 @@ Reuse:                 same fields, when the fix writes any of the kinds code-na
 Suggested shared entry: optional, when the project has no record or lacks an entry
 Second-brain note:     path in docs/brain/ (when distilled via obsidian_distill.py)
 Same mechanism elsewhere:
+Decisions:             each `DECIDE` record, or none
 ```
 
 Verdict: `PASS` when the mechanism is established and the fix's test is

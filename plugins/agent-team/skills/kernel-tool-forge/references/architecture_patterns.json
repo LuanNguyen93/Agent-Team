@@ -12,7 +12,7 @@
       "tier_0_deterministic": "0-token CLI scripts (fast_router.py --offline, context_kernel.py, kernel_forge.py, run-gates.sh)",
       "tier_1_triage_and_gates": "flash_lite / flash — router, log/diff inspection, wide search folding",
       "tier_2_core_execution": "Gemini 4 Hydrogen (inherit, medium/high thinking) — analyst, pm, ux-designer, planner, implementer, backend-implementer, frontend-implementer, reviewer, qa-verifier",
-      "tier_3_architecture_and_rca": "pro (or Hydrogen xhigh) — architect (system seam/ADRs) and debugger (only after Two-Strike escalation)"
+      "tier_3_architecture_and_rca": "pro (or Hydrogen xhigh) — architect (system seam/ADRs) and debugger (only on a gate failure or a fix that did not hold)"
     }
   },
   "architecture_blueprints": [

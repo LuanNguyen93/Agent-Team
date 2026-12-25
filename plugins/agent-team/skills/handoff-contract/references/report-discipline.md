@@ -75,7 +75,7 @@ A human operator reading your report must be able to audit and control the syste
 
 1. **Truthfulness & Evidence Audit**:
    - Every `[observed]` claim cites `file:line` or the exact command + exit code + output.
-   - Never hide failed attempts: state `Strike count: <n>/2` and include the **Failed-Hypothesis Ledger** whenever `n >= 1`.
+   - Never hide failed attempts: when a fix failed, include the **Failed-Hypothesis Ledger**. You do not count loop attempts: an implementer report fills the `Loop line:` row of `role-contracts.md`.
    - Never claim a gate passed if it was skipped, absent, or not run (`ABSENT` and `NOT RUN` are honest statuses; `PASS` without a command is a lie).
 2. **Blast Radius & Risk Visibility**:
    - List touched files/layers, shared callers affected, and whether any database schema, public API contract, or auth boundary changed.

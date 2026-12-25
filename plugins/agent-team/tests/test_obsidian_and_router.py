@@ -301,35 +301,25 @@ class TestFastRouterOffline(unittest.TestCase):
 
     def test_offline_classification_tiers(self):
         d_quick = self.router.classify_offline("Fix typo in login button label")
-        self.assertEqual(d_quick.tier, "QUICK")
-        self.assertGreaterEqual(d_quick.confidence, 0.8)
+        self.assertEqual(d_quick.outcome, "QUICK")
+        self.assertEqual(d_quick.rule, "R08")
 
         d_feature = self.router.classify_offline(
             "Add user avatar upload API with S3 storage and an upload dialog in profile settings"
         )
-        self.assertEqual(d_feature.tier, "FEATURE")
+        self.assertEqual(d_feature.outcome, "FEATURE")
         self.assertTrue(d_feature.parallel_safe)
 
         # Ensure 'comment' or 'color' inside a feature request is not misclassified as QUICK
         d_comment_feat = self.router.classify_offline(
             "Add user comment API endpoint and UI table"
         )
-        self.assertEqual(d_comment_feat.tier, "FEATURE")
+        self.assertEqual(d_comment_feat.outcome, "FEATURE")
 
         d_project = self.router.classify_offline(
             "Design and build a multi-tenant B2B billing platform from scratch"
         )
-        self.assertEqual(d_project.tier, "PROJECT")
-
-    def test_strike_loop_detector(self):
-        # Two identical error signatures trigger a circuit-breaker pivot decision
-        res = self.router.check_strike_loop([
-            "AssertionError: expected 400 got 200 in test_auth.py",
-            "AssertionError: expected 400 got 200 in test_auth.py",
-        ])
-        self.assertTrue(res["circuit_break"])
-        self.assertEqual(res["strikes"], 2)
-        self.assertEqual(res["action"], "STOP_REVERT_AND_PIVOT")
+        self.assertEqual(d_project.outcome, "PROJECT")
 
     def test_cli_offline_flag_runs_without_api_key(self):
         script_path = os.path.join(ROOT, "scripts", "fast_router.py")
@@ -344,7 +334,27 @@ class TestFastRouterOffline(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("`QUICK`", proc.stdout)
+        self.assertIn("[kind/offline:R08; unknown: none]", proc.stdout)
 
+
+    def test_cli_runs_from_another_directory(self):
+        script_path = os.path.join(ROOT, "scripts", "fast_router.py")
+        with tempfile.TemporaryDirectory() as cwd:
+            # -I keeps the script's folder off sys.path: the script must find its own modules.
+            proc = subprocess.run(
+                [sys.executable, "-I", script_path, "--offline", "--format", "line", "Fix typo in README"],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[kind/offline:R08; unknown: none]", proc.stdout)
+
+    def test_router_files_stay_within_the_line_limit(self):
+        for name in ("fast_router.py", "fast_router_patterns.py"):
+            with self.subTest(file=name):
+                with open(os.path.join(ROOT, "scripts", name), encoding="utf-8") as fh:
+                    self.assertLessEqual(len(fh.readlines()), 800)
 
 if __name__ == "__main__":
     unittest.main()
