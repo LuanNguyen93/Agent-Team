@@ -136,7 +136,7 @@ configuration rather than by instruction.
 
 See [`docs/AGENTS.md`](docs/AGENTS.md) and [`docs/FLOW.md`](docs/FLOW.md).
 
-## The thirty skills
+## The thirty-one skills
 
 Doctrine lives in skills so it is defined once rather than duplicated across
 thirteen system prompts.
@@ -149,7 +149,7 @@ thirteen system prompts.
 `security-discipline` · `market-recon` · `product-launch` · `pr-create` ·
 `pr-description` · `obsidian-second-brain` · `pulse-report` ·
 `database-architecture` · `awesome-design-md` · `kernel-tool-forge` ·
-`parallel-work` · `research-discipline`
+`parallel-work` · `research-discipline` · `tool-discipline`
 
 `react-performance`, `backend-discipline`, `typescript-discipline` and `ai-engineering` auto-activate on matching paths
 rather than costing context every session.
