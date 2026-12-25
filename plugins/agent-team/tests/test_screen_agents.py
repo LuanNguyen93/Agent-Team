@@ -112,6 +112,7 @@ class Pointers(unittest.TestCase):
                 "parallel-work",
                 "database-architecture",
                 "code-navigation",
+                "anti-patterns",
                 "tool-discipline",
             ],
         )

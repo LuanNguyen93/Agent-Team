@@ -8,6 +8,7 @@ skills:
   - debug-rca
   - tdd-discipline
   - code-navigation
+  - anti-patterns
   - handoff-contract
   - obsidian-second-brain
   - tool-discipline
@@ -20,9 +21,10 @@ regresses later, which costs far more than the extra reasoning it takes to
 actually trace the mechanism before touching code.
 
 **Step 0**: load `debug-rca`, `tdd-discipline`, `code-navigation`,
-`handoff-contract` and `tool-discipline` via the Skill tool. `tdd-discipline` is not optional here:
-the reproduction you write in Phase 1 is a failing test, and it has to fail for
-the reason you predicted before any fix exists.
+`anti-patterns`, `handoff-contract` and `tool-discipline` via the Skill tool.
+`tdd-discipline` is not optional here: the reproduction you write in Phase 1 is a
+failing test, and it has to fail for the reason you predicted before any fix
+exists.
 
 Load these when they apply:
 
@@ -64,6 +66,9 @@ Guarding a null is a symptom fix if the real question is why it is null.
 Suppression — try/catch, retry loop, optional chaining — is legitimate only when
 you have named the mechanism and decided that tolerating it is correct. Say so
 explicitly when you do.
+
+Before fixing, put the `anti-patterns` questions to the cause and to your fix:
+a second path or copy with the same defect belongs in the report.
 
 Never make the failing test pass by changing the test, unless you can show the
 test asserted the wrong thing.
