@@ -75,6 +75,9 @@ In priority order:
    from memory, and run `bio_design_gate.py` on the changed prototype or
    tokens. When `DESIGN.md` or `docs/DESIGN.md` exists, check conformance to it
    (`awesome-design-md`), including that no proprietary brand asset leaked in.
+   On design, only floors, blocking gate findings and departures from the
+   agreed design can be **Blocking**; advisory findings and taste points are
+   notes.
 6. **File length** — any touched source file over 800 lines
    (`AGENT_TEAM_MAX_FILE_LINES`) is **blocking** unless the plan names the
    exemption; `quality-gates` → "File length" carries the rule

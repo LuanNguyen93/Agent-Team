@@ -1,156 +1,199 @@
 ---
 name: design-intelligence
-description: Design a coherent UI - style direction, colour, typography, spacing, and UX behaviour - so generated interfaces look deliberate rather than machine-assembled. Use when building or reviewing any user-facing screen.
-when_to_use: Creating a design system, laying out a screen, choosing colours or fonts, or reviewing UI quality. Do NOT use for charts and dashboards - use the dataviz skill for those.
+description: Judge and choose a UI design for one subject and audience - write a point of view, build distinct directions, critique the rendered screens, hold the accessibility floors, and let a person pick. Use when building or reviewing any user-facing screen.
+when_to_use: Creating a design system, laying out a screen, choosing colours or fonts, comparing design directions, or reviewing UI quality, including a design that looks generic or interchangeable. Do NOT use for charts and dashboards - use the dataviz skill for those.
 ---
 
 # Design intelligence
 
-Most AI-generated UI fails the same way: every element is technically fine, but
-nothing relates to anything. Even spacing everywhere, one weight of text, a
-purple gradient, cards with equal emphasis. It reads as assembled, not designed.
+## What good means
 
-The fix is **hierarchy and consistency**, not decoration.
+A design is beautiful when its audience can grasp its order easily, finds enough
+in it to reward attention, and sees that it belongs to this subject and purpose.
+Ease and interest have empirical support; belonging to the subject is
+practitioner judgement. The evidence is about quick liking ratings, not profound
+beauty.
+
+Beautiful is not the same as usable. Whether one predicts the other is
+contested, so check them separately and never infer one from the other.
+
+Principles and their confidence: `references/aesthetics.md`.
+
+## Floors
+
+These floors block every design, whatever its direction:
+
+- WCAG AA contrast: 4.5:1 body text, 3:1 large text and UI boundaries
+- Visible focus on every interactive element
+- Hit targets of 40–44px
+- `prefers-reduced-motion` honoured
+- Four states: populated, loading, empty, error
+- Long-reading line length of about 45–75 characters
+- Holds at a 375px viewport
+- No hostile error copy
+
+Details: `references/a11y.md` and `references/ux-rules.md`.
+
+## Which case you are in
+
+Decide this before designing. **Existing UI** means screens, a component
+library, or a theme or token file already in the project, with or without a
+design document.
+
+- **Conform** - there is existing UI and nobody asked for a new look. A new
+  screen in an existing app is this case. There is one direction, the existing
+  one: use its components, tokens and patterns, and introduce no second visual
+  style. No three directions and no choice step. Conform needs no prototype and
+  no `docs/tokens.json`: do step 1, build the real screen, then steps 5 and 6 on
+  it. Raise a conflict with a floor, or a gap the existing design does not
+  cover, instead of restyling around it.
+- **New direction** - an explicit request for a new visual direction or
+  redesign, or the task of designing a new product or a surface with no existing
+  UI to conform to. Follow the whole method. This is `ux-designer`'s work.
+- **Build without design** - you are implementing, there is no existing UI and
+  no design input, and nobody asked for directions. Do steps 1 and 2, build the
+  screen, then steps 5 and 6 on it, and report the choices as assumptions.
+
+Never create `docs/tokens.json` or `docs/prototype.html` just to satisfy a
+command. One exception without directions: a project with `docs/ui-spec.md` is
+expected to have the prototype; keep it current, or report that it is missing.
 
 ## Method
 
-Work in this order. Skipping to the last step is what produces the generic look.
+### 1. Brief
 
-### 1. Decide the one thing the screen is for
-Name the primary action or the primary information. Everything else is
-secondary and must look it. A screen where three things compete equally has no
-hierarchy, and the user has to do the sorting.
+Write down the subject, the audience (taste varies between audiences), the task,
+and what only this product has: its data, objects and vocabulary.
 
-### 2. Pick a style direction, once
-Choose one and commit. Mixing directions is what makes a UI feel unresolved.
-See `references/styles.md` and `references/art-direction-and-composition.md` for the 5 bespoke Art Direction Archetypes (`swiss-editorial`, `monolithic-precision`, `rams-industrial`, `shibui-organic`, `kinetic-atelier`) and when each fits. For clean-room structural inspiration from 134 real-world systems (never copied verbatim), consult `awesome-design-md` (`design_md.py search/show/init`) and capture the concise LLM-readable design contract in `docs/DESIGN.md`.
+### 2. Point of view
 
-### 3. Build the token set before any component
-Colour, type scale, spacing scale, radius, shadow, border. Components consume
-semantic tokens; they never hardcode raw hex values or arbitrary pixel values.
-This is what makes a system feel like one cohesive product. If `docs/DESIGN.md`
-is authored, keep its color tokens aligned with `docs/tokens.json` and free of
-`#000000`/`#ffffff` halation.
+Write one sentence of point of view tied to the subject and the audience. Type,
+colour and layout follow from it. If the sentence fits any product, rewrite it.
 
-- Colour: Semantic hierarchy (`primary`, `primary-foreground`, `surface`, `muted`, `muted-foreground`, `accent`, `destructive`, `border`, `ring`) in `references/palettes.md`
-- Type: `references/typography.md`
-- Machine-readable token template: `references/tokens.json` (`color`, `pairs`, `font`, `type`, `space`, `radius`, `shadow`, `motion`)
+### 3. Three directions
 
-Run the deterministic WCAG 2.2 contrast checker against your token file (or two hex colours directly) after every palette choice or rebrand:
+Produce three distinct directions, each from a different concept, differing in
+layout, type and colour logic. Palette swaps of one layout do not count. Keep
+structure and controls conventional; put the novelty in type, colour, imagery
+and composition.
+
+Write each one's tokens to `docs/directions/NAME.tokens.json` in the full shape
+of `references/tokens.json`, including its `pairs` list: the pairs actually used
+as text on a background, and UI boundaries marked `"ui"`. `contrast.py` checks
+those pairs; without the list it guesses, and can fail pairs you never use.
+
+### 4. Prototype
+
+Generate the scaffold:
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/contrast.py" docs/tokens.json
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/contrast.py" "#5b6470" "#ffffff"
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/bio_design_gate.py" . --init-prototype docs/prototype.html --direction NAME=docs/directions/NAME.tokens.json ... --title "..."
 ```
 
-Exit code `1` (any AA failure: `< 4.5:1` normal text, `< 3.0:1` large text or UI boundaries) blocks handoff and must be fixed in the tokens, never per-component.
+Repeat `--direction` once per direction. With none given you get three, named
+`a`, `b` and `c`. A direction's tokens file that defines `color` must define
+every colour role; the script exits 2 and names the missing ones. It also exits 2
+rather than overwrite an existing `docs/prototype.html`, so generate it once and
+edit the file. `--force` is only for deliberately starting over, such as a
+redesign over an old prototype; it discards the designed content.
 
-### 3b. Design System Architecture: Primitives, CVA & Composition
-Expert frontend engineering treats UI as a composable Design System, never as ad-hoc utility strings:
+The scaffold carries only a review bar (direction toggles, four state toggles)
+and the tokens. You write all layout and content, using the product's real data
+and words. The state toggles act on any element inside a direction whose
+`data-state` is `populated`, `loading`, `empty` or `error`. Keep that attribute
+on each state's container: every direction needs all four, and the gate blocks a
+direction with a missing state.
 
-1. **Atomic Primitives First**: Build or reuse atomic primitives (`Button`, `Input`, `Dialog`, `Card`, `Badge`) before assembling screens.
-2. **Class Variance Authority (CVA)**: Manage component variants (`primary`, `secondary`, `outline`, `destructive`) and sizes (`sm`, `md`, `lg`) using CVA or strict typed variant maps. Never concatenate dynamic strings with ternary spaghetti.
-3. **Slot & `asChild` Composition**: Support polymorphic rendering (e.g., a button rendered as an `<a>` link) via Slot composition (Radix `Slot`) rather than nesting unnecessary `<div>` or duplicate markup.
-4. **Presentational vs Container Separation**:
-   - **Presentational Component**: Pure UI, accepts typed props, renders semantic tokens, zero API fetching, 100% testable and reusable.
-   - **Container / Custom Hook**: Encapsulates state machines, API queries, cache invalidation, and business logic.
-5. **No Blind Tailwind Injection**: Do not litter arbitrary utilities like `className="p-[13px] bg-[#234567] text-white"`. Every class must resolve to design system scales.
+### 5. Render and critique
 
-### 3c. Neuro-Ergonomic & Biological Design Laws (Bio-Adaptive UI)
-Human eyes, hands, and working memory are biological organs, not mechanical sensors. Interfaces that ignore human biology feel harsh, exhausting, and "AI-assembled":
+Screenshot each direction, or in the other two cases the built screen, and judge
+the pictures, not the code.
 
-1. **Photobiology & Anti-Halation (Circadian Light Adaptation)**:
-   - Never pair pure `#000000` with pure `#ffffff` (`21:1` contrast causes **retinal halation / astigmatism blur** in ~50% of humans when pupils dilate).
-   - Keep text/surface contrast within the biological comfort window (`4.5:1 <= ratio <= 19.5:1`). Use warm/slate elevated surfaces (`#f8fafc` / `#f9fafb` in light mode; `#111418` / `#181c22` in circadian dark mode) and perceptual **OKLCH** lightness steps.
-   - Support **3 Bio-Environment Modes** (`daylight` high ambient, `studio` balanced, `night` circadian low-glare).
-2. **Foveal Vision & Cognitive Load (Saccadic & Working-Memory Limits)**:
-   - The human fovea resolves sharp detail within a 2-degree visual angle. Constrain reading blocks to `45ch–65ch` (`max-width: 65ch`) to prevent exhausting horizontal saccades.
-   - **Cowan's Working Memory Law ($4 \pm 1$)**: Never pack more than 3–4 primary KPI cards or top-level choices in a single visual cluster.
-3. **Motor Biomechanics & Concentric Geometry**:
-   - **Fitts's Law**: Interactive controls (`button`, `input`, `[role="button"]`) must be at least `40px–44px` tall with `>= 8px` dead-zone separation between adjacent actions.
-   - **Concentric Curvature ($R_{inner} = R_{outer} - P$)**: When nesting a rounded element inside a card with outer radius $R_{outer}$ and padding $P$, scale the inner radius proportionally so corners look organically concentric, never pinched.
-4. **Natural Physics Motion (Spring Kinematics vs. Linear Slop)**:
-   - Nothing in biology moves at a constant `linear` velocity. Forbid `transition: ... linear` on spatial/layout movement; use critically damped spring or natural deceleration curves (`cubic-bezier(0.22, 1, 0.36, 1)`), micro-interaction feedback `< 120ms`, and always include `@media (prefers-reduced-motion: reduce)` for vestibular safety.
+- **Thumbnail** - shrink or blur it. Is the hierarchy still clear?
+- **Conform** - does it belong to this product, with the same components,
+  spacing, type and colour as its neighbours, and one thing clearly dominant?
+- **Swap test** (New direction, Build without design) - if it could serve an
+  unrelated product unchanged, reject it.
+- **Earlier work** (New direction, Build without design) - compare with earlier
+  outputs. If it looks like the last one, the subject did not drive it.
 
-### 3d. Positive Design Philosophy & Eudaimonic Energy (Joy, Warmth & Shared Positivity)
-Cold, hospital-grey interfaces (`#0f172a`), dystopian blue-black dark modes, and punitive red error states (`FATAL ERROR`, `NO DATA FOUND`) radiate negative energy and trigger sympathetic nervous system stress (tunnel vision and fatigue). Grounded in **Pieter Desmet & Anna Pohlmeyer's *Positive Design Framework* (Eudaimonia)**, **Don Norman's *Emotional Design***, **Ingrid Fetell Lee's *Aesthetics of Joy***, and **Barbara Fredrickson's *Broaden-and-Build Theory***, every interface MUST transmit warmth, optimism, and shared joy across three pillars:
+If nothing could be rendered, report "not rendered" instead of a judgement.
 
-1. **Pillar 1 — Visceral Pleasure & Sunlit Biophilic Warmth**:
-   - Replace sterile hospital whites and cold steel greys with **Sunlit Alabaster / Warm Ivory (`#FAF8F5` / `#F5F3EF`)**, **Warm Espresso Ink (`#1C1917`)**, and **Golden Hearth Night (`#1C1917` / `#26221E`)** instead of cold dystopian blue-black.
-   - Pair calm biophilic accents (Teal/Emerald `#0D9488` for vitality and Sunrise Amber `#D97706` for warmth and celebration).
-2. **Pillar 2 — Personal Significance & Compassionate Microcopy (Zero Punitive Energy)**:
-   - Highlight meaningful human progress and mastery rather than cold surveillance metrics.
-   - **Never use hostile, blaming, or scarcity-laden copy** (`"FATAL ERROR"`, `"NO DATA FOUND"`, `"INVALID INPUT"`, `"OPERATION FAILED"`).
-   - Frame **Empty States** as an inspiring **"Fresh Canvas"** (*"A fresh canvas for great work — begin your first milestone"*) and **Error States** as a reassuring **"Safe Pause"** in warm amber (`#B45309`) (*"A gentle pause — your progress is safely preserved"*).
-3. **Pillar 3 — Virtue & Prosocial Sharing of Positivity (`data-eudaimonia="share-joy"`)**:
-   - Happiness expands when shared. Every primary product surface and prototype MUST include a built-in **Shared Positivity / Gratitude / Milestone Celebration affordance** (`data-eudaimonia="share-joy"`) allowing humans to celebrate wins, send kudos/gratitude, or share positive progress with teammates or their community.
-
-### 3e. The 6 Supreme Artistic & Design Engineering Philosophies
-To transcend generic "Bootstrap-in-Tailwind" layouts and achieve masterwork craft (**Dieter Rams**, **Josef Müller-Brockmann**, **Kenya Hara**, **Edward Tufte**, **Jony Ive**, **Rauno Freiberg**), enforce all 6 laws in `references/art-direction-and-composition.md`:
-
-1. **Bespoke Domain-Driven Art Direction Archetypes**: Commit every surface to a domain-matched archetype (`swiss-editorial`, `monolithic-precision`, `rams-industrial`, `shibui-organic`, or `kinetic-atelier`) rather than a one-size-fits-all SaaS card theme.
-2. **Swiss Asymmetric Composition & Single Dominant Focal Anchor (`7:5` / `8:4`)**: Ban equal-weight 3-card hero soup (`repeat(auto-fit, minmax(240px, 1fr))`). Anchor every primary view with ONE dominant focal canvas (`60–65%` visual weight) balanced by a quiet `5fr`/`4fr` secondary ledger.
-3. **Japanese *Ma* (間), De-Boxification & Tufte's Data-Ink Ratio (70% Border-Deletion Rule)**: Eliminate "Boxification Disease". Delete `>= 70%` of 4-sided card borders; separate secondary metrics and rows using `48px–96px` structural negative space (*Ma*) and single `1px solid var(--border)` top hairlines (`.hairline-ledger`).
-4. **High-Dynamic-Range (HDR) Typography, Tri-Voice Pairing & Optical Gravity**: Pair `11px` uppercase tracked tabular-mono index labels (`letter-spacing: 0.09em`) directly against monumental `44px–72px` display figures (`letter-spacing: -0.035em`, `line-height: 1.02`), and apply **Optical Gravity Padding** (`padding: 20px 28px 26px`, bottom padding ~15–20% larger than top).
-5. **Physical Light, Top Specular Rim & Tactile Materiality**: Simulate overhead studio light using a `1px` top inner specular highlight (`--specular-rim: inset 0 1px 0 0 rgba(255,255,255,0.12)`) and dual-layer ambient shadow instead of flat borders or muddy drop shadows.
-6. **Purposeful Kinetic Choreography & Anti-Cliché Motion**: Ban levitating non-interactive static cards on hover (`.card:hover { transform: translateY(-4px) }` / `hover:-translate-y-1`). Reserve physical press compression (`:active { transform: scale(0.985) }`) for real interactive controls and stagger entrance cascades (`calc(var(--i, 0) * 35ms)`).
-
-### 4. Lay out with a spacing scale
-Use a geometric scale (4, 8, 12, 16, 24, 32, 48, 64). Space is how grouping is
-communicated. Related things sit closer than unrelated things. Uniform padding
-everywhere destroys that signal.
-
-### 4b. Mandatory Interactive Prototype Gate (`docs/prototype.html`)
-Humans cannot judge visual rhythm, biological comfort, or state transitions from a Markdown text file (`docs/ui-spec.md`). Before writing production framework code (`React`, `Next.js`, `Vue`), generate and customize a self-contained, clickable HTML prototype at `docs/prototype.html` and run the deterministic Bio-Design & Anti-Slop gate:
+### 6. Check floors
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/bio_design_gate.py" . --init-prototype docs/prototype.html --archetype shibui-organic --tokens docs/tokens.json --title "Screen Prototype"
+# New direction: each direction's tokens file, and the prototype
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/contrast.py" docs/directions/NAME.tokens.json
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/bio_design_gate.py" . --require-prototype
+# Conform and Build without design: the built screen
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/contrast.py" "<foreground>" "<background>"
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/design-intelligence/scripts/bio_design_gate.py" .
 ```
 
-The interactive prototype MUST expose a sticky **Human Review HUD** allowing the user to toggle live between:
-- **All 5 Art Direction Archetypes**: `Swiss Editorial`, `Monolithic Precision`, `Rams Industrial`, `Shibui Organic`, `Kinetic Atelier`
-- **All 4 UX States**: `1. Populated`, `2. Loading (Shaped Skeleton)`, `3. Empty (Actionable)`, `4. Error (Recovery)`
-- **All 3 Bio-Environments**: `Daylight`, `Studio`, `Circadian Night`
-- **Bio-Guides Overlay**: `65ch` foveal reading boundary and `44px` Fitts's Law hit-target outlines.
+Run them again after the last change (not the `--init-prototype` command).
+Without directions, point `contrast.py` at the project's token file only if it is
+JSON with a `color` object and a `pairs` list; otherwise (a CSS theme, a JS
+config) check each colour pair the screen uses, as hex values. The pair form
+judges at 4.5:1; for large text or a UI boundary, read the ratio against 3:1.
+A contrast failure is fixed in the tokens, never per component. In Conform, raise
+a failure in the project's own colours instead of changing them.
 
-### 5. Apply UX behaviour rules
-Loading, empty, error, and success states are part of the design, not an
-afterthought. See `references/ux-rules.md`.
+The gate's blocking findings are floors; its advisory findings never block. In
+source files it does not check contrast, focus styles, hit-target size or line
+length, so check those in the rendered page. A prototype state still showing the
+scaffold's placeholder blocks, so an untouched scaffold does not pass. The
+per-direction contrast check reads only hex values set directly on
+`[data-direction="NAME"]`; convert other notations to hex for `contrast.py`.
 
-### 6. Check accessibility
-Not optional, and cheaper to do now than to retrofit. See `references/a11y.md`.
+Markers `allow-outline-none` (another visible indicator exists),
+`allow-hover-lift` and `allow-uniform-grid` apply to the rule or line they are on
+(for the first, a CSS comment inside that rule's block). State the reason.
 
-### 7. Build primitives in isolation first
-Before building multi-screen flows, render all core component primitives and
-their states (buttons, inputs, cards, badges, modals, tables, empty/loading/error)
-together on an isolated preview route (`/design` or Storybook) and screenshot it
-to verify hierarchy, spacing, and states side by side.
+### 7. A person chooses
 
-## The pre-delivery checklist
+Show the directions with their point of view and let a person pick. Gates block
+defects; they cannot score beauty. Record the point of view, the directions
+considered and the choice in `docs/design-system.md`, and the chosen tokens in
+`docs/tokens.json`, then run `contrast.py` on that file. `docs/DESIGN.md` is
+optional; where a project has one, it must agree with both.
 
-Run this before showing UI to the user. It catches the generic-look failure
-modes directly:
+## After the choice
 
-- [ ] **Hierarchy & Asymmetric Anchor** - squint at it. Is there ONE dominant `7:5` or `8:4` focal anchor instead of equal-weight 3-card soup?
-- [ ] **De-Boxification (*Ma*)** - are `>= 70%` of secondary items separated by whitespace and `1px` top hairlines instead of 4-sided card boxes?
-- [ ] **HDR Type & Optical Gravity** - `11px` tracked mono labels paired with `44px–72px` display figures, and bottom padding ~15–20% larger than top?
-- [ ] **Spacing** - every value from the scale; no arbitrary 13px
-- [ ] **Colour & Specular Rim** - from tokens; top `1px` specular highlight on elevated surfaces; accent scarce enough to mean something
-- [ ] **Anti-Cliché Motion** - static cards do NOT float on hover; buttons compress on `:active`
-- [ ] **States & Empty State** - hover, focus, active, disabled, loading, Fresh Canvas empty, and Safe Pause error all exist
-- [ ] **Contrast** - 4.5:1 body (`<= 19.5:1` anti-halation), 3:1 large text and UI boundaries (`contrast.py` & `bio_design_gate.py` exit 0)
-- [ ] **Focus visible & Narrow viewport** - keyboard focus ring on every control; holds at 375px without horizontal scroll
-- [ ] **Dark mode & Real content** - tokens redefined, nothing hardcoded; tested with long names, 0 rows, and 500 rows
+Tokens before components: colour roles, type scale, spacing scale, radius,
+shadow, border and motion.
+Build or reuse primitives (`Button`, `Input`, `Dialog`) before screens. Express
+variants with CVA or a typed map, and compose through slots rather than extra
+markup. Keep presentational vs container apart: presentational components take
+typed props and fetch nothing. No arbitrary utility values. Render primitives and
+their states on an isolated preview route (`/design` or Storybook) and screenshot it.
 
-## Things to avoid
+## Checklist
 
-These read as "AI made this" or violate clean-room rules:
+- [ ] Every floor above holds, checked in the rendered page
+- [ ] New direction, Build without design: the screen follows from a written point of view and passed the swap test
+- [ ] Conform: the screen looks like it belongs to this product
+- [ ] One element is clearly dominant
+- [ ] Real content tested: long names, 0 rows, many rows
+- [ ] Dark mode, where offered, comes from tokens
 
-- Purple-to-blue gradient as the primary brand device
-- Equal-weight 3-card symmetric grids (`repeat(auto-fit, minmax(240px, 1fr))`) and every card with the same border/shadow
-- Floating non-interactive static cards on hover (`.card:hover { transform: translateY(-4px) }`)
-- Emoji as iconography in a professional interface
-- Centred text in long-form content or placeholder text used as a label
-- Pure black on pure white (`21:1` halation) or uniform 16px padding on everything regardless of relationship
-- Copying a reference app's proprietary logos, icons, illustrations, licensed font files, verbatim UI copy, or signature brand hex values (use open icon sets like Lucide, Phosphor, Heroicons, or Tabler, and open fonts like Inter, Geist, IBM Plex, Manrope, or Source Serif)
+## Habits to question
+
+These are defaults that models converge on. Each can be right when the subject
+asks for it; none should arrive unexamined.
+
+A purple-to-blue gradient as the brand device, rows of equal-weight cards,
+static cards that float on hover, emoji as icons, and uniform padding everywhere
+(which hides what belongs together).
+
+Swapping these for another fixed set repeats the problem. Go back to the point
+of view.
+
+One rule here is mandatory, the clean-room rule: copy no proprietary logos,
+licensed fonts, verbatim copy or signature brand values from a reference app.
+
+## References
+
+- `references/`: `aesthetics.md` (principles, limits, sources), `styles.md` (vocabulary), `palettes.md` (colour roles), `typography.md`, `a11y.md`, `ux-rules.md`
+- `references/tokens.json` - the shape of a token file, not a default theme
+- `awesome-design-md` - real-world design systems to study for structure (`design_md.py search/show/init`)
+- `docs/design-system.md` - the project's record of point of view and choice; `docs/DESIGN.md` is optional
