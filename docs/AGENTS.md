@@ -144,11 +144,11 @@ once rather than duplicated across thirteen system prompts.
 | `ux-designer` | `design-intelligence`, `artifact-templates`, `browser-verify` |
 | `researcher` | `research-discipline`, `code-navigation` |
 | `planner` | `architecture-discipline`, `code-navigation` |
-| `implementer` | `tdd-discipline`, `architecture-discipline`, `security-discipline`, `quality-gates`, `code-navigation` (+ `react-performance`, `backend-discipline`, `ai-engineering` via `paths`) |
+| `implementer` | `tdd-discipline`, `architecture-discipline`, `security-discipline`, `quality-gates`, `code-navigation` (+ `react-performance`, `backend-discipline`, `ai-engineering`, `ui-layout` via `paths`) |
 | `backend-implementer` | as `implementer`, plus `backend-discipline` always on |
-| `frontend-implementer` | as `implementer`, plus `react-performance` and `design-intelligence` always on (the latter scoped to conformance — see ADR-0001) |
-| `reviewer` | `quality-gates`, `architecture-discipline`, `security-discipline`, `code-navigation` (+ `react-performance`, `backend-discipline`, `ai-engineering` via `paths`) |
-| `qa-verifier` | `quality-gates`, `browser-verify`, `app-verify` |
+| `frontend-implementer` | as `implementer`, plus `react-performance`, `ui-layout` and `design-intelligence` always on (the latter scoped to conformance — see ADR-0001) |
+| `reviewer` | `quality-gates`, `architecture-discipline`, `security-discipline`, `code-navigation` (+ `react-performance`, `backend-discipline`, `ai-engineering`, `ui-layout` via `paths`) |
+| `qa-verifier` | `quality-gates`, `browser-verify`, `app-verify`, `ui-layout` |
 | `debugger` | `debug-rca`, `tdd-discipline`, `code-navigation` |
 
 Every agent additionally carries `handoff-contract` and `context-discipline` —

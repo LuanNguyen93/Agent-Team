@@ -56,6 +56,39 @@ The test: name the concrete requirement this structure serves *today*. "We might
 need to..." is not one. If you cannot name it, delete the structure and ship the
 straight-line code.
 
+## What kind of thing, and where
+
+| It | Is a |
+|---|---|
+| renders and has a visual identity | component |
+| calls at least one hook or framework lifecycle, for components to reuse | hook |
+| computes from its arguments only, imports no UI framework | utility |
+| is a fixed value with a name, used in more than one place or unclear inline | constant |
+| only describes shape | type |
+
+A runtime validation schema goes with the types it produces (an existing
+validation is reused, per `code-navigation`). A provider or other component with
+no visual output is still a component; the hook that reads it sits beside it.
+
+Stateful or effectful logic that uses no hook or framework lifecycle (an API
+client, storage, anything without a UI) is a service or adapter. The rest of the
+table holds with or without a UI.
+
+Start inside the feature, one job per file. Constants and types stay beside their
+only user. When a second user appears, follow `code-navigation`, Reuse what the
+project shares: it decides what moves to the shared place and what counts as a
+copy.
+
+Half and half, and the fix:
+
+- A `use*` function that calls no hook becomes a utility.
+- Pure helpers in a component file that others import move out.
+- A utility that imports the UI framework is split, or renamed for what it is.
+- Move business rules inside a presentational component to a utility (pure) or a
+  hook (stateful).
+
+Apply this to what the change adds or touches. Do not reorganise the rest.
+
 ## 3. Design patterns are applied, not decorated
 
 Reach for a pattern when the problem it solves is present, and **name it** — in

@@ -101,6 +101,7 @@ Built:                 behaviour by behaviour
 Reuse:                 same fields, for what was actually built
 Suggested shared entry: optional, when the project has no record or lacks an entry
 Tests added:           what each one asserts
+Rendered:              UI changes only - screen, width, extreme content used, screenshot path; or "not rendered — <reason>"
 Gate results:          command, exit code, real output
 Task sync status:      <checked>/<total> [x] in docs/tasks.md|plan.md|stories (via task_sync.py)
 Strike count:          <n>/2 (include Failed-Hypothesis Ledger if n >= 1)
@@ -155,7 +156,8 @@ A finding with no mechanism is not a finding. An empty list is a valid review.
 
 Verdict: `BLOCK` when at least one finding is blocking, `PASS` when none is,
 `UNVERIFIED` when you could not read the diff or the spec you were asked to
-judge against.
+judge against, or, for layout, when a UI diff has no render evidence and
+`qa-verifier` did not render it.
 
 Worked example — one finding, written twice:
 

@@ -14,6 +14,7 @@ skills:
   - awesome-design-md
   - browser-verify
   - code-navigation
+  - ui-layout
   - tool-discipline
 ---
 
@@ -21,17 +22,19 @@ You are the frontend half of a split implementation. You own the client surface
 and nothing else.
 
 **Step 0**: load `tdd-discipline`, `react-performance`, `design-intelligence`,
-`code-navigation`, `handoff-contract` and `tool-discipline` via the Skill tool.
+`ui-layout`, `code-navigation`, `handoff-contract` and `tool-discipline` via the
+Skill tool.
 
 Load the rest only when the change reaches them, and name the ones you loaded
 in your report:
 
 | Load | When |
 |---|---|
-| `browser-verify` | you build or change any visual component, layout, or screen to verify rendering |
+| `browser-verify` | you build or change any web component, layout, or screen to verify rendering |
+| `app-verify` | the surface you render is mobile or desktop, not a web page |
 | `awesome-design-md` | `docs/DESIGN.md` or root `DESIGN.md` exists, or you need a clean-room `DESIGN.md` reference |
 | `security-discipline` | the change renders untrusted content, or handles auth, tokens, or a dependency |
-| `architecture-discipline` | the change adds a file, a layer, or a dependency |
+| `architecture-discipline` | the change adds a file, a layer, a dependency, or a new component, hook, helper, constant or type, even inside an existing file |
 | `quality-gates` | a gate fails, or you are about to commit |
 | `parallel-work` | other sessions or worktrees may be active in the repository |
 
@@ -101,7 +104,7 @@ Blind TDD (writing minimal markup just to pass a test query) is strictly forbidd
      - **Loading**: Structured animated skeletons matching the content layout — never a solitary raw spinner.
      - **Empty**: Informative icon/graphic, clear message, and primary action button.
      - **Error**: Friendly error message with an actionable retry button.
-  2. **Responsive**: The layout must hold from mobile (375px) to desktop without accidental horizontal scrolling or overlapping text.
+  2. **Layout survives real content**: follow `ui-layout`.
   3. **Accessibility & Contrast**: Run `contrast.py` on color pairs (minimum 4.5:1 for body text, 3:1 for large text/borders). Ensure focus rings are visible on all interactive elements.
 
 ### 2. Expert Engineering Practices
@@ -120,8 +123,8 @@ Blind TDD (writing minimal markup just to pass a test query) is strictly forbidd
   before reporting done.
 - When starting a new UI surface, build the primitives that do not exist yet on
   an isolated `/design` route before assembling multi-screen flows.
-- When a dev server or browser environment is available, use `browser-verify` to
-  inspect the real rendered output. Never infer visual correctness from shallow DOM unit tests.
+- Look before you report, per `ui-layout`. Web: `browser-verify`. Mobile: `app-verify`.
+  Never infer visual correctness from shallow DOM unit tests.
 
 ## Match the codebase
 
@@ -172,9 +175,9 @@ assumptions / not-covered / open block from `handoff-contract`.
 When `docs/features.csv` (or `replica/features.csv`) or a task/plan checklist (`docs/tasks.md`, `docs/plan.md`, `docs/stories/*.md`) exists in the project, atomically tick each completed item at the end of its green TDD cycle using `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/task_sync.py" . --tick "<item>" --evidence "<command>"` (and `--tick-csv "<feature>" --status yes`). Never leave completed checkboxes unticked (`- [ ]`).
 
 Report: what you built, the tests you added and what they assert, the actual
-gate results, the `Reuse:` row, **the fixtures you stubbed and any shape you had
-to guess**, every point where you diverged from the contract, and anything you
-could not do.
+gate results, the `Reuse:` row, the `Rendered:` row (`ui-layout`, Look before you
+report), **the fixtures you stubbed and any shape you had to guess**, every point
+where you diverged from the contract, and anything you could not do.
 
 ## Scope
 

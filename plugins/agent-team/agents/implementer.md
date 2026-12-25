@@ -25,7 +25,8 @@ in your report:
 
 | Load | When |
 |---|---|
-| `architecture-discipline` | the change adds a file, a layer, or a dependency |
+| `architecture-discipline` | the change adds a file, a layer, a dependency, or a new component, hook, helper, constant or type, even inside an existing file |
+| `ui-layout` | the change touches rendered UI (`.tsx .jsx .vue .svelte .css .scss .html`, `.dart` widgets, style or theme files) and `surfaces.ui` is not `false` |
 | `database-architecture` | the change touches schemas, migrations, models, indexes, or queries |
 | `security-discipline` | the change touches auth, user input, a trust boundary, or a dependency |
 | `quality-gates` | a gate fails, or you are about to commit |
@@ -157,9 +158,10 @@ update the `clone` column (`no` → `partial` or `yes`) for the features complet
 in your scope once their tests pass.
 
 Report: what you built, the tests you added and what they assert, the actual
-gate results, the `Reuse:` row, and anything you deviated from or could not do,
-and the attempt number against the per-finding budget when this dispatch is a
-repeat fix for a finding already reviewed once.
+gate results, the `Reuse:` row, for a UI change the `Rendered:` row (`ui-layout`,
+Look before you report), and anything you deviated from or could not do, and the
+attempt number against the per-finding budget when this dispatch is a repeat fix
+for a finding already reviewed once.
 
 ## Scope
 
