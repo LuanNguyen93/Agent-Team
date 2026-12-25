@@ -68,7 +68,8 @@ Conflicts:             where the existing codebase disagrees with this system
 
 ```
 Steps:                 ordered, each with a real file path and its test
-Reusing:               existing helpers this plan depends on, with paths
+Reuse:                 per new thing: searched <terms> in <scope>; found <path or nothing>;
+                       use / extend (what is added) / new because <reason>. "nothing new" only as code-navigation defines it
 Unsure about:          [assumed] steps the implementer must verify first
 Rollback:
 ```
@@ -84,6 +85,7 @@ halves, unchanged.
 Contract:              per endpoint - method, path, request, response
 Errors:                per failure - name, status, body shape, what the user sees
 Owns shared files:     which track may edit each file both would touch
+Reuse:                 same fields, per track
 Backend track:         ordered steps, each executable without the frontend
 Frontend track:        ordered steps, each executable against stubs only
 Parallel safe:         yes / no, and what would make it no
@@ -96,6 +98,8 @@ list is empty, the tracks are not safe to run in parallel — say so.
 
 ```
 Built:                 behaviour by behaviour
+Reuse:                 same fields, for what was actually built
+Suggested shared entry: optional, when the project has no record or lacks an entry
 Tests added:           what each one asserts
 Gate results:          command, exit code, real output
 Task sync status:      <checked>/<total> [x] in docs/tasks.md|plan.md|stories (via task_sync.py)
@@ -144,6 +148,7 @@ role exists to prevent.
 Criteria:              each one met / partially met / missed
 Findings by severity:  blocking, should fix, consider
   each: file:line, the concrete failure (input → wrong result), a direction
+Reuse check:           each job the diff's new code does: searched, found, verdict, or why no search was needed
 ```
 
 A finding with no mechanism is not a finding. An empty list is a valid review.
@@ -191,6 +196,8 @@ Mechanism:             the causal chain, covering every symptom
 Failed hypotheses:     Attempt # | Hypothesis | Why Falsified | Negative Constraint
 Fix:                   why it addresses the cause, not the symptom
 Test that covers it:
+Reuse:                 same fields, when the fix writes any of the kinds code-navigation lists
+Suggested shared entry: optional, when the project has no record or lacks an entry
 Second-brain note:     path in docs/brain/ (when distilled via obsidian_distill.py)
 Same mechanism elsewhere:
 ```

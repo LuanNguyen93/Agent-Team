@@ -172,6 +172,8 @@ def eval_structural_invariants(dataset: dict, verbose: bool = False) -> Tuple[in
         ("Database Architecture: 8 Industrial Laws & ESR Indexing", read_text("skills/database-architecture/SKILL.md"), r"ESR.*UUIDv7.*TIMESTAMPTZ.*Transactional Outbox.*db_architecture_gate\.py"),
         ("Database Architecture: First-Principles Domain Truth, Snapshots, Aggregates & Engine Matrix", read_text("skills/database-architecture/SKILL.md"), r"Point-in-Time.*Snapshot.*Immutable.*Ledger.*Aggregate.*Workload-Driven Storage Engine"),
         ("Database Architecture: Wired into Architect & Architecture Template", combined_arch, r"database-architecture.*Point-in-Time.*Snapshot.*Access-Pattern"),
+        ("Reuse: Use, then Extend, then Create", read_text("skills/code-navigation/SKILL.md"), r"\*\*Use\*\*.*\*\*Extend\*\*.*\*\*Create\*\*"),
+        ("Reuse: Reviewer searches outside the diff", read_text("agents/reviewer.md"), r"outside the diff"),
     ]
 
     for label, text_blob, pattern in v08_checks:

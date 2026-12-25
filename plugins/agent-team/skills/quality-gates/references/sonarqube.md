@@ -54,8 +54,11 @@ block into a named function.
 
 **No duplicated blocks.** Sonar flags duplication at roughly 100 tokens across
 the project, which is bigger than the "duplicate once, abstract on the third"
-rule in `architecture-discipline` — the two do not conflict. Two similar lines
-are fine; a copied 30-line block is a finding.
+rule in `architecture-discipline` — the two do not conflict. That rule applies
+only to code that looks alike but does a different job; code that does the same
+job is used, extended, or moved to the shared place — see `code-navigation`,
+Reuse what the project shares. Two similar lines are fine; a copied 30-line
+block is a finding.
 
 **Every `catch` does something.** An empty catch, or one that only logs and
 swallows in a path the caller needed to know about, is a bug-class finding.

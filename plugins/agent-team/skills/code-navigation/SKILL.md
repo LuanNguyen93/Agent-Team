@@ -1,6 +1,6 @@
 ---
 name: code-navigation
-description: Find code by structure rather than by crawling files - query an index or language tooling first, establish the blast radius before changing a shared symbol, and never treat a grep miss as proof of absence. Use before reading, planning, changing, or reviewing unfamiliar code.
+description: Find code by structure rather than by crawling files - query an index or language tooling first, establish the blast radius before changing a shared symbol, and never treat a grep miss as proof of absence. Use before reading, planning, changing, or reviewing unfamiliar code, and before writing UI, logic or a check that the project may already have.
 when_to_use: Locating where something lives, tracing a flow, finding every caller before a change, or judging what a change can break. Do NOT use as a substitute for reading the code it points you at.
 ---
 
@@ -66,6 +66,54 @@ silently, which is worse.
 Then find the tests the change actually affects, and run those first — a fast
 targeted run before the full suite is a shorter feedback loop, not a substitute
 for it.
+
+## Reuse what the project shares
+
+This rule goes by what the code does, inline included: a piece of UI (markup or
+a control), a literal style value, state or effect logic, a helper, a client or
+wrapper for a service, a validation, an error shape, a mapping or formatting
+step, a new file or folder. Before you write any of these, search for anything
+that already does the job, shared or not. In this order:
+
+1. **Use** it.
+2. **Extend** it when it nearly fits: add the prop, parameter or variant, keep
+   its callers working, and say what you added.
+3. **Create** only when nothing does the job, or you can show why neither using
+   nor extending works: name what extending would break, or the architecture
+   boundary that forbids it. State what you searched and found.
+
+"It lacks X", "requirements differ" without saying how, and "it has many
+callers" are reasons to extend, not to create.
+
+If what does the job is private to another feature and you are its second user,
+move it to the shared place and point both at it. Do not copy code that does the
+same job; only a reason under 3 permits another copy. A copy is code that does the same job and would change for the same
+reason. Idiom, boilerplate, test setup and code that only looks alike are not
+copies. "Duplicate once and wait" applies only to code that looks alike but does
+a different job; code that does the same job is used, extended, or moved to the
+shared place, so it never permits a second copy of it.
+
+If what you would extend or move is outside your scope or track, or is a file
+your role may not edit, do not copy it and do not work around it. Use it as it
+is when that fully does the job. Otherwise build what does not depend on it,
+stop on that part, and hand it back in your report, naming the extension needed.
+
+**Shared** means: listed under `shared` in `.agent-team.json`; or in a place
+meant for sharing and not inside a single feature's folder, such as components,
+ui, hooks, lib, utils, common, shared, core, pkg, internal, theme, tokens or a
+workspace package; or already imported by two or more unrelated features.
+Conventions that sibling files follow (validation, error shape, naming, folder
+layout) count too.
+
+**Search** the record first, then by name and by behaviour (synonyms), then how
+sibling features do the same job, then libraries already in the manifest.
+
+**Nothing new.** `Reuse: nothing new` means the change only edits values or text
+in lines that exist, or wires together things that already exist, and writes
+none of the kinds above. Only then do you skip the search.
+
+The record's format, what a missing or stale one means, and where to look for
+each kind of thing: `references/reuse.md`.
 
 ## An index can be stale
 

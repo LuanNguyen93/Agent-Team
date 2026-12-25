@@ -291,6 +291,13 @@ agent's. `references/without-an-index.md` reproduces each habit with compilers,
 `rg`, and `git log -S`, and is explicit that the result is an approximation to
 be labelled as one.
 
+The same skill carries the reuse rule: **use** what the project already shares,
+then **extend** it, and only then **create**. The hand-off shows the search that
+led to that choice. The reviewer searches outside the diff, so it can block a
+copy of a shared module that the diff alone would never show. A project can say
+where its shared code lives under `shared` in `.agent-team.json`; the schema is
+in `references/reuse.md`.
+
 ## Stacks beyond JavaScript
 
 The doctrine skills are language-agnostic, but three things were not, and a

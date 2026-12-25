@@ -77,6 +77,7 @@ These hold at every tier:
 1. **No code before a plan.** On QUICK the plan is a sentence; it still exists.
 2. **Review runs on fresh context.** The author cannot see their own assumptions.
 3. **A failing gate stops the line.** Enforced by the hook, not by good intentions.
+4. **Use, then extend, then create; the hand-off shows the search.**
 
 ## Two execution modes
 
