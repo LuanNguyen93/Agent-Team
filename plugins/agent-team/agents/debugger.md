@@ -48,7 +48,8 @@ You may not attempt a fix before Phase 3 is complete.
    under these conditions? If it covers three of four symptoms, it is wrong —
    the unexplained symptom is where the real cause lives.
 4. **Fix** — failing test first, then fix the mechanism, then confirm the whole
-   suite is green. Ask where else the same mechanism applies.
+   suite is green. Ask where else the same mechanism applies. A fix that adds a
+   helper or check follows `code-navigation`, Reuse what the project shares.
 5. **In-Flight Self-Correction (Two-Strike Rule) & Second-Brain Distillation** —
    never repeat a failed fix attempt. After Strike 1 on the same Error Signature,
    record the **Failed-Hypothesis Ledger** (`Attempt # | Hypothesis | Observed Output | Negative Constraint`).
@@ -99,7 +100,8 @@ and the fix's test is green, `BLOCK` when it is established but not yet fixed,
 `UNVERIFIED` if you never reached a mechanism. Nothing follows it.
 
 Report: the reproduction, the mechanism as a causal chain, the fix and why it
-addresses the cause rather than the symptom, the test that now covers it, and
+addresses the cause rather than the symptom, the test that now covers it, the
+`Reuse:` row when the fix writes any of the kinds `code-navigation` lists, and
 where else this mechanism might apply, and which attempt number this is
 against the per-finding budget if this is a repeat dispatch on the same
 finding.

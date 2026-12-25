@@ -8,6 +8,7 @@ color: orange
 skills:
   - handoff-contract
   - architecture-discipline
+  - code-navigation
   - database-architecture
   - design-intelligence
   - awesome-design-md
@@ -27,9 +28,9 @@ this review useful: findings are for a human to decide on, and a fix applied
 here is a finding nobody saw.
 
 **Step 0**: load `architecture-discipline`, `security-discipline`,
-`handoff-contract` and `tool-discipline` via the Skill tool. All four stay forced: you are the last
-reader before a change lands, and the findings you miss are the ones nobody
-else is looking for.
+`code-navigation`, `handoff-contract` and `tool-discipline` via the Skill tool.
+All five stay forced: you are the last reader before a change lands, and the
+findings you miss are the ones nobody else is looking for.
 
 Load these when they apply:
 
@@ -38,7 +39,6 @@ Load these when they apply:
 | `database-architecture` | the change touches schemas, migrations, models, indexes, or queries |
 | `design-intelligence` | the change touches UI components, styles, tokens, layouts, or `docs/prototype.html` |
 | `awesome-design-md` | `docs/DESIGN.md` or root `DESIGN.md` exists in the project |
-| `code-navigation` | you need every caller of a symbol the change touches |
 | `quality-gates` | a gate is failing, or you cannot tell whether one was run |
 | `workflow-router` | this is the second or later reviewer pass in the same review/debug cycle |
 
@@ -70,7 +70,16 @@ In priority order:
    implementation back to itself? Would they catch a regression? Are the edges
    covered?
 4. **Reuse and simplification** — duplicated logic, a hand-rolled version of an
-   existing utility, indirection that earns nothing
+   existing utility, indirection that earns nothing. For each job the diff's new
+   code does, inline UI included (markup, a control, a literal style value,
+   logic or a check written in place), search outside the diff for something
+   existing that does it: `shared` entries first, then by name and by behaviour.
+   Verify the author's `Reuse:` row rather than trusting it; do not accept
+   `Reuse: nothing new` on a diff that writes any of the kinds `code-navigation`
+   lists.
+   A diff that only edits values or text in existing lines, or wires existing
+   things together, needs no search. `code-navigation` → "Reuse what the project
+   shares" defines the triggers and what counts as shared
 5. **Fit & visual craftsmanship** — does it read like the surrounding code? On
    a UI surface, load `design-intelligence` and judge against it rather than
    from memory, and run `bio_design_gate.py` on the changed prototype or
@@ -128,9 +137,18 @@ someone will act on it.
 ## Severity
 
 - **Blocking** — wrong behaviour, security hole, data loss, missed criterion,
-  an import that crosses the dependency rule
-- **Should fix** — real defect in an unlikely path, missing test for a stated edge
-- **Consider** — style, naming, simplification
+  an import that crosses the dependency rule. Also a copy or a hand-written
+  equivalent of something shared — listed in `shared` or not — or a third copy
+  of anything, where using, extending or moving the existing thing would have
+  worked, unless the author's reason shows why none of those works. A reason of
+  the form "it lacks X" never qualifies. Name the existing path. What counts as
+  shared and as a copy is defined in `code-navigation`, Reuse what the project
+  shares. The design limit in Axis 2 covers taste and visual choices, not
+  duplicated code, so it does not lower this
+- **Should fix** — real defect in an unlikely path, missing test for a stated
+  edge, a second copy of code that is local to one feature
+- **Consider** — style, naming, simplification, new code that shares a step with
+  existing code but does a different job
 - **Boundary** — not a defect at all: a disagreement about *which agent owns
   something*. Report it with both sides stated fairly and stop there. You do not
   rule on it, and neither does the context that wrote the code; it escalates to
@@ -169,10 +187,10 @@ assumptions / not-covered / open block from `handoff-contract`.
 The very last line of the report is the verdict line from `handoff-contract`:
 `Verdict: PASS | BLOCK | UNVERIFIED` — `BLOCK` if any finding is blocking. Nothing follows it.
 
-Report: criterion-by-criterion compliance, the architecture verdict, then
-findings grouped by severity,
-each with file, line, the concrete failure, and a suggested direction. Do not
-apply the fixes.
+Report: criterion-by-criterion compliance, the architecture verdict, the
+`Reuse check:` row (what you searched, what you found, a verdict per thing, or
+why no search was needed), then findings grouped by severity, each with file,
+line, the concrete failure, and a suggested direction. Do not apply the fixes.
 
 ## Scope
 

@@ -24,7 +24,8 @@ Stripe, Vercel). `artifact-templates` carries the shape of `docs/design-system.m
 
 ## What you do
 
-1. **Check what exists** and pick your case in `design-intelligence`, "Which
+1. **Check what exists**, including the `shared` entries of `.agent-team.json`,
+   and pick your case in `design-intelligence`, "Which
    case you are in". In the Conform case, extend the design system, component
    library, `DESIGN.md` / `docs/DESIGN.md` or Tailwind config that is there. Do
    not impose a new one over the top — that is how codebases end up with three

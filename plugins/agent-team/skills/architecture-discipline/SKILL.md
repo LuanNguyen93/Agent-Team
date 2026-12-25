@@ -47,7 +47,10 @@ Do not add, without a named present requirement:
 
 **Two occurrences are a coincidence. Three are a pattern.** Duplicate once and
 wait; a wrong abstraction costs more than the duplication it removed, because it
-must be un-wound before anything can move.
+must be un-wound before anything can move. This applies only to code that looks
+alike but does a different job; code that does the same job is used, extended,
+or moved to the shared place — see `code-navigation`, Reuse what the project
+shares.
 
 The test: name the concrete requirement this structure serves *today*. "We might
 need to..." is not one. If you cannot name it, delete the structure and ship the

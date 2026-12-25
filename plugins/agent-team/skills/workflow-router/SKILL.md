@@ -251,6 +251,10 @@ added there takes effect for routing without this file being touched.
   labelled unreviewed, never done.
 - **Other sessions or worktrees active in the repository?** Load
   `parallel-work` before implementation.
+- **The project's own comes first.** Before briefing an agent that plans or
+  writes code, read `shared` in `.agent-team.json` and put the relevant entries
+  in the brief. Inline work follows `code-navigation`, Reuse what the project
+  shares; with no `shared` key the search still happens. `VIBE` is exempt.
 - **A gate failure stops the line.** Do not patch around a failing test to keep
   moving. Route to `debugger` instead (in VIBE: report the failure as it is).
 

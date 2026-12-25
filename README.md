@@ -183,7 +183,8 @@ otherwise discovered from `Cargo.toml`, `pubspec.yaml`, a `*.sln` / `*.csproj`,
 {
   "scope": { "owns": ["backend/**"], "reads": ["web/src/api/**"], "excludes": ["web/**"] },
   "integrationBranch": "uat",
-  "gates": ["cd backend && dotnet build --nologo", "cd backend && dotnet test --nologo --no-build"]
+  "gates": ["cd backend && dotnet build --nologo", "cd backend && dotnet test --nologo --no-build"],
+  "shared": [{ "path": "backend/src/Common/", "holds": "result type, request validation" }]
 }
 ```
 
@@ -194,6 +195,12 @@ including the surface another team maintains.
 
 `integrationBranch` is the branch that work starts from and pull requests
 target. `worktree.sh` and `/pr` use it.
+
+`shared` points at where the project keeps what it shares, one `path` and one
+`holds` line each, so agents use that code instead of writing a parallel copy.
+It is optional: when it is absent, agents treat the shared code as unknown,
+search for it anyway, and never block on the missing key. `/stack-init` proposes
+entries and writes only the ones you confirm.
 
 Declare them explicitly for anything the discovery cannot know: a Cargo
 workspace, a non-default feature set, `cargo nextest`, or a monorepo where the

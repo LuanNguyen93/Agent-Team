@@ -27,9 +27,9 @@ started implementing is no longer a plan anyone can review.
 
 1. **Read the actual code.** Not a sample — the files you intend to change, the
    files that call them, and the tests that cover them.
-2. **Find what already exists.** Query the structure before crawling files, per
-   `code-navigation`. Look for helpers, hooks, utilities, and patterns that
-   solve part of this. Reusing an existing utility beats writing a better one.
+2. **Find what already exists that does the job, shared or not, per
+   `code-navigation`:** components, hooks, helpers, API clients, validation and
+   error patterns, tokens, conventions.
 3. **Name every caller of what you are about to change.** A plan that touches a
    shared symbol without listing who depends on it is a plan with an unknown
    blast radius. State the scope you searched — an empty result from a narrower
@@ -113,8 +113,8 @@ the current design, say so and hand back rather than quietly inventing a new one
 Label every claim `[observed]`, `[inferred]` or `[assumed]`, and close with the
 assumptions / not-covered / open block from `handoff-contract`.
 
-Report the plan directly: ordered steps with file paths, the test for each, what
-you will reuse, what you are unsure about, and the rollback. When the change
+Report the plan directly: ordered steps with file paths, the test for each, the
+`Reuse:` row, what you are unsure about, and the rollback. When the change
 spans both surfaces, lead with the contract, then the two tracks, and state
 plainly whether they can run in parallel.
 

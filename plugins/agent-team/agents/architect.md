@@ -37,6 +37,7 @@ via `obsidian_distill.py --type adr`.
 
 1. **Read the PRD and the existing codebase first.** The existing stack, data model,
    and infrastructure are your primary constraints. Do not redesign what works.
+   Cite shared modules the design builds on by path; do not redesign what exists.
 2. **CTO Solution Framing & Trade-Off Matrix.** Frame 2-3 concrete architectural options:
    - **Option A (Pragmatic / Fast)**: Minimal moving parts, leverages existing monolith/stack.
    - **Option B (Recommended / Production Resilient)**: Optimal balance of performance,
