@@ -1,7 +1,7 @@
 ---
 name: design-intelligence
 description: Judge and choose a UI design for one subject and audience - write a point of view, build distinct directions, critique the rendered screens, hold the accessibility floors, and let a person pick. Use when building or reviewing any user-facing screen.
-when_to_use: Creating a design system, laying out a screen, choosing colours or fonts, comparing design directions, or reviewing UI quality, including a design that looks generic or interchangeable. Do NOT use for charts and dashboards - use the dataviz skill for those.
+when_to_use: Creating a design system, laying out a screen, choosing colours or fonts, comparing design directions, or reviewing UI quality, including a design that looks generic or interchangeable. Do NOT use for charts or the encoding of data inside them - use the dataviz skill for those. Arranging a monitoring or dashboard screen stays here.
 ---
 
 # Design intelligence
@@ -62,8 +62,8 @@ expected to have the prototype; keep it current, or report that it is missing.
 
 ### 1. Brief
 
-Write down the subject, the audience (taste varies between audiences), the task,
-and what only this product has: its data, objects and vocabulary.
+Write down the subject, audience (taste varies), task and this product's own data and
+words. For a new or rearranged screen, also write its screen job (`references/screen-composition.md`).
 
 ### 2. Point of view
 
@@ -109,7 +109,7 @@ direction with a missing state.
 Screenshot each direction, or in the other two cases the built screen, and judge
 the pictures, not the code.
 
-- **Thumbnail** - shrink or blur it. Is the hierarchy still clear?
+- **Thumbnail** - shrink or blur it: hierarchy still clear? With a screen job, run its self-checks.
 - **Conform** - does it belong to this product, with the same components,
   spacing, type and colour as its neighbours, and one thing clearly dominant?
 - **Swap test** (New direction, Build without design) - if it could serve an
@@ -193,7 +193,7 @@ licensed fonts, verbatim copy or signature brand values from a reference app.
 
 ## References
 
-- `references/`: `aesthetics.md` (principles, limits, sources), `styles.md` (vocabulary), `palettes.md` (colour roles), `typography.md`, `a11y.md`, `ux-rules.md`
+- `references/`: `aesthetics.md` (principles, limits, sources), `styles.md` (vocabulary), `palettes.md` (colour roles), `typography.md`, `a11y.md`, `ux-rules.md`, `screen-composition.md` (screen job, arrangement, fit)
 - `references/tokens.json` - the shape of a token file, not a default theme
 - `awesome-design-md` - real-world design systems to study for structure (`design_md.py search/show/init`)
 - `docs/design-system.md` - the project's record of point of view and choice; `docs/DESIGN.md` is optional

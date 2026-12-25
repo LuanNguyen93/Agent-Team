@@ -90,9 +90,15 @@ In priority order:
    lists for a change of that size means layout is unverified, not passed:
    say so, and with nothing blocking your verdict is `UNVERIFIED` for layout
    unless `qa-verifier` rendered it.
+   On a diff that adds a screen, moves its blocks, or removes or hides
+   something a rule requires, apply the fit check in
+   `design-intelligence` → `references/screen-composition.md` to the
+   `Screen job:` row and the screenshot. Take the rules from the story, the
+   `BR-nn` list and the code, not only from the author's row.
    On design, only floors, blocking gate findings, departures from the agreed
-   design and layout defects as defined under Severity can be **Blocking**;
-   advisory findings and taste points are notes.
+   design, layout defects as defined under Severity and a failed **must** line
+   of the fit check with its rule cited can be **Blocking**; advisory findings,
+   taste points and every other line of the fit check are notes.
 6. **File length** — any touched source file over 800 lines
    (`AGENT_TEAM_MAX_FILE_LINES`) is **blocking** unless the plan names the
    exemption; `quality-gates` → "File length" carries the rule
@@ -157,7 +163,8 @@ someone will act on it.
 - **Should fix** — real defect in an unlikely path, missing test for a stated
   edge, a second copy of code that is local to one feature, a UI change with no
   render evidence and no reason, layout tests using only ideal data, misplaced
-  or half-and-half code the diff introduces
+  or half-and-half code the diff introduces, a new or rearranged screen with no
+  `Screen job:` row
 - **Consider** — style, naming, simplification, new code that shares a step with
   existing code but does a different job
 - **Boundary** — not a defect at all: a disagreement about *which agent owns

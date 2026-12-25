@@ -60,7 +60,7 @@ DESIGN.md:             path (docs/DESIGN.md, optional/when produced) & audit sta
 Tokens:                colour by role, type, spacing, radius (docs/tokens.json)
 Directions:            each: name, point of view, status chosen / pending / existing
 Prototype:             docs/prototype.html (bio_design_gate.py result; rendered: yes / no)
-Screens:               each in loading / empty / error / populated (docs/ui-spec.md)
+Screens:               each in loading / empty / error / populated, with its screen job (docs/ui-spec.md)
 Conflicts:             where the existing codebase disagrees with this system
 ```
 
@@ -102,6 +102,7 @@ Reuse:                 same fields, for what was actually built
 Suggested shared entry: optional, when the project has no record or lacks an entry
 Tests added:           what each one asserts
 Rendered:              UI changes only - screen, width, extreme content used, screenshot path; or "not rendered — <reason>"
+Screen job:            new or rearranged screens only - module, who, job, how often, where; kind; steps; data volume and deciding fields; block order; primary action; rules with source; references (or no reference seen); unknowns [assumed]
 Gate results:          command, exit code, real output
 Task sync status:      <checked>/<total> [x] in docs/tasks.md|plan.md|stories (via task_sync.py)
 Strike count:          <n>/2 (include Failed-Hypothesis Ledger if n >= 1)

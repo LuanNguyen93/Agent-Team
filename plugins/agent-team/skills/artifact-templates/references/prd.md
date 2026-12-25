@@ -9,8 +9,8 @@ Written by `pm` from the brief. Consumed by `architect` and `planner`.
 Two or three sentences linking back to the brief. Link, do not restate.
 
 ## Users and needs
-| Role | Needs | Why |
-|---|---|---|
+| Role | Needs | Why | How often | Where, on what device |
+|---|---|---|---|---|
 
 ## Scope
 ### In scope
