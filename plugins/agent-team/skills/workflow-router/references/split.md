@@ -33,6 +33,11 @@ the contract's shapes. Neither half changes the contract on its own. A contract
 that turns out wrong goes back to `planner` or `architect`, and both halves are
 re-briefed together.
 
+## One pull request
+
+Both halves ship in one PR, and neither half opens its own: the dispatcher opens
+it after convergence, review and verification.
+
 ## Converge
 
 Green on the frontend side only means the stub worked. The backend had not

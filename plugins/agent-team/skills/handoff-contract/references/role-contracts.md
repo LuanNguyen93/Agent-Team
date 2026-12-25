@@ -73,6 +73,7 @@ Steps:                 ordered, each with a real file path and its test
 Reuse:                 per new thing: searched <terms> in <scope>; found <path or nothing>;
                        use / extend (what is added) / new because <reason>. "nothing new" only as code-navigation defines it
 Unsure about:          [assumed] steps the implementer must verify first
+PRs:                   one / independent / stack - per PR: files, hot files, merge order
 Rollback:
 ```
 
@@ -91,6 +92,7 @@ Reuse:                 same fields, per track
 Backend track:         ordered steps, each executable without the frontend
 Frontend track:        ordered steps, each executable against stubs only
 Parallel safe:         yes / no, and what would make it no
+PRs:                   one / independent / stack - per PR: files, hot files, merge order
 ```
 
 An `Errors` row that says "standard error handling" is not a contract. If the

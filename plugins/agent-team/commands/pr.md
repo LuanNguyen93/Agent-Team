@@ -12,7 +12,9 @@ Open a PR for the current branch. Arguments: **$ARGUMENTS**
    not with hand-run `git` commands. Do not delegate; this is read-only and
    single-pass.
 3. Stop and ask when the gather output flags `onDefaultBranch`, `largeRange`,
-   `dirty`, or `baseMissing`. Otherwise confirm branch → base → provider once,
+   `dirty`, or `baseMissing`, or shows a conflict (`conflictsWithBase`, or an
+   `openPrOverlaps` entry with `conflicts: true`); the skill's table says what
+   to offer, for `stackedOn` too. Otherwise confirm branch → base → provider once,
    or just state them when the user's own instructions ask for the PR as a
    finishing step.
 4. Write the title and fill the template. "Tests added" carries this

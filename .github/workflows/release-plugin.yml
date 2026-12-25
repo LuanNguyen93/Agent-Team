@@ -1,0 +1,52 @@
+name: Release plugin
+
+# Pull requests add a fragment under changes/ and leave the version alone. Once
+# they land on main, this turns the pending fragments into one version bump.
+#
+# No loop: a push made with the default token starts no workflow run. The path
+# filter alone would not stop one, because deleting a fragment matches it too;
+# a second run would find no fragments, commit nothing and end there.
+#
+# If branch protection (or a commit that landed meanwhile) rejects the push, the
+# job fails visibly. Nothing is half-released: the bump and the deletions are one
+# commit, so main keeps its fragments. Fix the cause and run it again by hand.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "changes/**"
+  workflow_dispatch: {}
+
+# Two merges must not release at the same time.
+concurrency:
+  group: release-plugin
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # The tip of main, not the commit that triggered this run: a queued run
+      # has to see the release the previous one just pushed.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Release the pending fragments
+        run: bash tools/release.sh
+      - name: Commit and push to main
+        run: |
+          set -eu
+          git add -A -- changes plugins/agent-team/.claude-plugin/plugin.json
+          if git diff --cached --quiet; then
+            echo "Nothing to release"
+            exit 0
+          fi
+          version="$(node -p 'require("./plugins/agent-team/.claude-plugin/plugin.json").version')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(release): $version"
+          git push origin HEAD:refs/heads/main

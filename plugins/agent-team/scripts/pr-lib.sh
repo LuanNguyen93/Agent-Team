@@ -1,8 +1,32 @@
 #!/usr/bin/env bash
-# Shared helpers for pr-gather.sh and pr-create.sh. Source it; do not run it.
+# Shared helpers for pr-gather.sh, pr-create.sh, pr-conflicts.sh and
+# worktree.sh. Source it; do not run it.
 
 # pr_urldecode <s> - "My%20Project" -> "My Project". `%` escaped for bash 3.2.
 pr_urldecode() { printf '%b' "${1//\%/\\x}"; }
+
+# pr_timeout <seconds> <cmd...> - the command's exit code, or non-zero when it
+# was stopped. macOS has no `timeout`, so a watchdog stands in.
+pr_timeout() {
+  local secs="$1" pid dog rc; shift
+  if timeout 1 true >/dev/null 2>&1; then timeout "$secs" "$@"; return; fi
+  "$@" &
+  pid=$!
+  # The watchdog takes its own sleep with it, and holds none of our pipes.
+  ( sleep "$secs" & nap=$!; trap 'kill "$nap" 2>/dev/null; exit' TERM
+    wait "$nap" && kill "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
+  dog=$!
+  wait "$pid"; rc=$?
+  kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+  return "$rc"
+}
+
+# pr_gitlab_host - the GitLab host this user configured, bare name, or empty.
+pr_gitlab_host() {
+  local h="${GITLAB_HOST:-}"
+  [ -n "$h" ] || ! command -v glab >/dev/null 2>&1 || h="$(pr_timeout 5 glab config get host 2>/dev/null </dev/null | tr -d '\r')"
+  h="${h#*://}"; h="${h%%/*}"; printf '%s' "${h%%:*}"
+}
 
 # pr_parse_remote <url> -> PR_PROVIDER (github|gitlab|azure|unknown), and for
 # azure PR_ORG (org URL) / PR_PROJECT / PR_REPO; for github/gitlab PR_ORG is the
@@ -38,6 +62,19 @@ pr_parse_remote() {
         *) PR_PROJECT="${rest%%/_git/*}"; PR_REPO="${rest##*/_git/}" ;;
       esac ;;
   esac
+  # A self-hosted GitLab rarely has "gitlab" in its name. Ask what the user
+  # configured (GITLAB_HOST, or glab's default host) instead of guessing.
+  if [ "$PR_PROVIDER" = "unknown" ]; then
+    case "$url" in
+      *://*) rest="${url#*://}"; host="${rest%%/*}"; rest="${rest#*/}" ;;
+      *@*:*) host="${url%%:*}"; rest="${url#*:}" ;;
+      *) host=""; rest="" ;;
+    esac
+    host="${host##*@}"; host="${host%%:*}"
+    if [ -n "$host" ] && [ "$host" = "$(pr_gitlab_host)" ]; then
+      PR_PROVIDER="gitlab"; PR_ORG="${rest%/*}"; PR_REPO="${rest##*/}"
+    fi
+  fi
   PR_PROJECT="$(pr_urldecode "$PR_PROJECT")"; PR_REPO="$(pr_urldecode "$PR_REPO")"
   [ "$PR_PROVIDER" != "unknown" ]
 }
@@ -62,6 +99,28 @@ pr_integration_branch() {
   tr -d '\r\n' < "$f" | sed -n 's/.*"integrationBranch"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
 }
 
+# pr_kept_branches <repo> - the remote default and the configured integration
+# branch, space delimited: what a caller asking about many names keeps.
+pr_kept_branches() { printf ' %s %s ' "$(pr_default_branch "$1")" "$(pr_integration_branch "$1")"; }
+
+# pr_is_long_lived <repo> <branch> [pr_kept_branches output] - a branch other
+# work lands on: a common long-lived name in any case, the remote default, or the
+# configured integration branch.
+pr_is_long_lived() {
+  local common=1 kept
+  [ -n "$2" ] || return 1
+  shopt -s nocasematch
+  case "$2" in
+    main|master|trunk|develop|development|dev|next|integration|uat|staging|stage) common=0 ;;
+    test|testing|qa|sit|preprod|pre-prod|prod|production|live) common=0 ;;
+    release|releases|release/*|releases/*|env/*|environment/*) common=0 ;;
+  esac
+  shopt -u nocasematch
+  [ "$common" -ne 0 ] || return 0
+  kept="${3:-$(pr_kept_branches "$1")}"
+  case "$kept" in *" $2 "*) return 0 ;; *) return 1 ;; esac
+}
+
 # pr_resolve_base <repo> - the declared integration branch, else develop if
 # origin has it, else the remote default, else main. A hardcoded default is the
 # most common way a PR gets the wrong base.
@@ -72,4 +131,27 @@ pr_resolve_base() {
   if git -C "$1" show-ref --verify --quiet refs/remotes/origin/develop; then printf 'develop'; return; fi
   d="$(pr_default_branch "$1")"
   printf '%s' "${d:-main}"
+}
+
+# supports_relative <add|repair> - read the help into a variable: `-h` exits 129,
+# which pipefail would report instead of the match.
+supports_relative() {
+  local help; help="$(git worktree "$1" -h 2>&1)"
+  case "$help" in *relative-paths*) return 0 ;; *) return 1 ;; esac
+}
+
+# Excluded in the repository's own info/exclude, not the project's .gitignore.
+# Reads MAIN (main checkout) and COMMON (git common dir) from the caller.
+exclude_worktrees() {
+  git -C "$MAIN" check-ignore -q .claude/worktrees/x && return
+  mkdir -p "$COMMON/info"
+  printf '\n/.claude/worktrees/\n' >> "$COMMON/info/exclude"
+}
+
+# merge-tree --write-tree arrived in git 2.38.
+supports_merge_tree() {
+  local v major minor
+  v="$(git --version)"; v="${v#git version }"
+  major="${v%%.*}"; v="${v#*.}"; minor="${v%%.*}"
+  [ "$major" -gt 2 ] 2>/dev/null || { [ "$major" -eq 2 ] && [ "$minor" -ge 38 ]; } 2>/dev/null
 }

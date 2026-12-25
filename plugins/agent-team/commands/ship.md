@@ -29,7 +29,13 @@ working around it.
 5. **Push, PR, merge** - as far as the user's own instructions say. Finishing
    steps in `CLAUDE.md` are a standing request: follow them without asking
    again, and stop where they stop. With no such instruction, do not push
-   unless the user asks. After a merge, clean up the worktree per `parallel-work`.
+   unless the user asks. Before opening a PR, read `conflictsWithBase` from the
+   `pr-create` skill's gather step: `true` means merge the base in and re-run
+   the gates first; `null` means not checked, not clean. After a merge, run
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/pr-sync.sh"` to see which of your other PRs
+   it left behind or in conflict, then clean up the worktree per `parallel-work`.
+   Its exit code reports what it found (4: clean updates are waiting, 2: a
+   conflict, 3: something not checked), not a failed gate.
 
 6. **Production launch / cutover (when requested)** — if the user is preparing a
    public launch, store submission, rebrand, or production domain cutover, load

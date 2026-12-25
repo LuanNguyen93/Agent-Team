@@ -1,7 +1,7 @@
 ---
 name: parallel-work
 description: Keep sessions that work on one repository at the same time out of each other's way - one worktree per task, current with the integration branch, separate ports and compose projects, and cleanup after the merge.
-when_to_use: Starting a task in a repository where other sessions or worktrees may be active, and before testing or merging there. Do NOT use for a small fix in a repository only one session uses.
+when_to_use: Starting a task in a repository where other sessions or worktrees may be active, before testing or merging there, when planning how to split work into PRs, or when a PR reports conflicts. Do NOT use for a small fix that raises none of these, in a repository only one session uses.
 ---
 
 # Parallel work
@@ -37,10 +37,9 @@ lacks, and a search of your own checkout will not find it.
 
 **Keep branches short.** Every commit that lands elsewhere is a conflict you have not met yet.
 
-**Files everyone edits** - string tables, route lists, startup files, numbered
-migrations - are where branches collide. Keep the edit there small and land it
-early. Take the next migration number from the updated `<base>`, or two
-branches claim the same one.
+**More than one PR, or a file everyone edits?** Cut the work by
+`references/plan-prs.md` before branching. Subagents do not open PRs; the
+dispatcher integrates and opens them.
 
 **Running the app beside another session:** give each worktree its own ports
 and its own compose project name (`docker compose -p <name>`), or one session
@@ -58,19 +57,20 @@ git fetch origin
 git merge <base>
 ```
 
+**A PR with conflicts:** `"${CLAUDE_PLUGIN_ROOT}/scripts/pr-sync.sh"` reports, `--apply` merges; `references/merge-repair.md`.
+
 ## After the merge
 
-**Remove your own worktree**, or finished folders pile up until nobody knows
-which still hold work. Run it from outside that worktree:
+**Run `"${CLAUDE_PLUGIN_ROOT}/scripts/pr-sync.sh"`** (a user types `/agent-team:sync-prs`): other
+PRs may now be behind or in conflict. Then **remove your own worktree**, from outside it:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/scripts/worktree.sh" clean <path> --yes
 ```
 
 It says why when it refuses: settle that, do not reach for `git worktree
-remove`. Ignored files such as build output go with the folder.
-
-Leave other worktrees alone unless the user asks. `worktree.sh list` shows them.
+remove`. Ignored files such as build output go with the folder. Leave other
+worktrees alone unless the user asks; `worktree.sh list` shows them.
 
 **Never run `git worktree prune` where Windows and WSL share the folder.** Each
 side records paths in its own form (`D:/...`, `/mnt/d/...`), so pruning on one

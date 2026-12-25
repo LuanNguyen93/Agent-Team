@@ -89,6 +89,7 @@ Tested on the CLI, not in the IDE. See
 | `/ship` | Gates, review, verification, an atomic commit, then push, PR and merge as far as your `CLAUDE.md` says |
 | `/stack-init` | Detect the stack and record its gate commands |
 | `/pulse [daily\|weekly]` | Generate multi-job daily/weekly progress report & copy-paste standups |
+| `/agent-team:sync-prs` | Show which open PRs a merge left behind, and update them parents first |
 | `/takeover [session]` | Go on with work another session was cut off from, for example by a usage limit |
 | `/upgrade` | Update Claude Code, Antigravity (if present) and Codex, and report each; run from the repository, it gates first |
 | `/agent-team:review-panel` | Multi-lens review with adversarial verification (workflow) |
@@ -120,7 +121,7 @@ sign-off after the PRD.
 `/ship` is user-invocable only — Claude will not decide on its own that the code
 looks ready to commit.
 
-## The thirteen agents
+## Agents
 
 `router` · `analyst` · `pm` · `architect` · `ux-designer` · `planner` · `implementer` ·
 `backend-implementer` · `frontend-implementer` · `reviewer` · `qa-verifier` ·
@@ -136,24 +137,47 @@ configuration rather than by instruction.
 
 See [`docs/AGENTS.md`](docs/AGENTS.md) and [`docs/FLOW.md`](docs/FLOW.md).
 
-## The thirty-three skills
+## Skills
 
 Doctrine lives in skills so it is defined once rather than duplicated across
-thirteen system prompts.
+the agents' system prompts.
 
-`workflow-router` · `brainstorm-grilling` · `artifact-templates` ·
-`tdd-discipline` · `typescript-discipline` · `quality-gates` · `debug-rca` · `design-intelligence` ·
-`react-performance` · `browser-verify` · `diagram-excalidraw` ·
-`handoff-contract` · `backend-discipline` · `architecture-discipline` ·
-`code-navigation` · `app-verify` · `context-discipline` · `ai-engineering` ·
-`security-discipline` · `market-recon` · `product-launch` · `pr-create` ·
-`pr-description` · `obsidian-second-brain` · `pulse-report` ·
-`database-architecture` · `awesome-design-md` · `kernel-tool-forge` ·
-`parallel-work` · `research-discipline` · `ui-layout` · `anti-patterns` ·
-`tool-discipline`
-
-`react-performance`, `backend-discipline`, `typescript-discipline`, `ai-engineering` and `ui-layout` auto-activate on matching paths
+A skill marked as activating on matching paths loads for the files it covers
 rather than costing context every session.
+
+- `ai-engineering` (activates on matching paths)
+- `anti-patterns`
+- `app-verify`
+- `architecture-discipline`
+- `artifact-templates`
+- `awesome-design-md`
+- `backend-discipline` (activates on matching paths)
+- `brainstorm-grilling`
+- `browser-verify`
+- `code-navigation`
+- `context-discipline`
+- `database-architecture` (activates on matching paths)
+- `debug-rca`
+- `design-intelligence`
+- `diagram-excalidraw`
+- `handoff-contract`
+- `kernel-tool-forge`
+- `market-recon`
+- `obsidian-second-brain`
+- `parallel-work`
+- `pr-create`
+- `pr-description`
+- `product-launch`
+- `pulse-report`
+- `quality-gates`
+- `react-performance` (activates on matching paths)
+- `research-discipline`
+- `security-discipline`
+- `tdd-discipline`
+- `tool-discipline`
+- `typescript-discipline` (activates on matching paths)
+- `ui-layout` (activates on matching paths)
+- `workflow-router`
 
 ## Parallel sessions
 

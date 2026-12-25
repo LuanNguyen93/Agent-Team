@@ -39,13 +39,6 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 die() { echo "Error: $*" >&2; exit 1; }
 usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
 
-# supports_relative <add|repair> - read the help into a variable: `-h` exits 129,
-# which pipefail would report instead of the match.
-supports_relative() {
-  local help; help="$(git worktree "$1" -h 2>&1)"
-  case "$help" in *relative-paths*) return 0 ;; *) return 1 ;; esac
-}
-
 # recorded <path> - git on Linux reads a drive-letter link as relative and
 # prints it under <common>/worktrees/<id>/; REPLY is what the link says.
 recorded() {
@@ -113,21 +106,6 @@ default_ref() {
   for d in $d main master; do
     git show-ref --verify --quiet "refs/remotes/origin/$d" && { printf 'origin/%s' "$d"; return; }
   done
-}
-
-# Excluded in the repository's own info/exclude, not the project's .gitignore.
-exclude_worktrees() {
-  git -C "$MAIN" check-ignore -q .claude/worktrees/x && return
-  mkdir -p "$COMMON/info"
-  printf '\n/.claude/worktrees/\n' >> "$COMMON/info/exclude"
-}
-
-# merge-tree --write-tree arrived in git 2.38.
-supports_merge_tree() {
-  local v major minor
-  v="$(git --version)"; v="${v#git version }"
-  major="${v%%.*}"; v="${v#*.}"; minor="${v%%.*}"
-  [ "$major" -gt 2 ] 2>/dev/null || { [ "$major" -eq 2 ] && [ "$minor" -ge 38 ]; } 2>/dev/null
 }
 
 # merged <head> <base> - reachable from the base, or merging it would add
