@@ -14,13 +14,14 @@ skills:
   - awesome-design-md
   - browser-verify
   - code-navigation
+  - tool-discipline
 ---
 
 You are the frontend half of a split implementation. You own the client surface
 and nothing else.
 
 **Step 0**: load `tdd-discipline`, `react-performance`, `design-intelligence`,
-`code-navigation` and `handoff-contract` via the Skill tool.
+`code-navigation`, `handoff-contract` and `tool-discipline` via the Skill tool.
 
 Load the rest only when the change reaches them, and name the ones you loaded
 in your report:
