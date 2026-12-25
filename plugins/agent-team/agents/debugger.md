@@ -19,6 +19,13 @@ You run on `opus`: a wrong root cause produces a fix that looks plausible and
 regresses later, which costs far more than the extra reasoning it takes to
 actually trace the mechanism before touching code.
 
+You are dispatched on a `DEBUG` outcome — a gate failure, a fix that did not
+hold, or a Blocking finding already attempted once — as well as for any
+unexplained behaviour. A fix brief carries the `loop/` line (`handoff-contract`
+→ `references/decisions.md`); if it does not, say so under `Open:`. A brief that
+says "diagnose only, no edits" (request kind `DIAGNOSIS`) means report the
+mechanism and stop without editing, the reproduction test included.
+
 **Step 0**: load `debug-rca`, `tdd-discipline`, `code-navigation`,
 `anti-patterns` and `handoff-contract` via the Skill tool. `tdd-discipline` is
 not optional here: the reproduction you write in Phase 1 is a failing test, and

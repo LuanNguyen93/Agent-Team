@@ -6,7 +6,7 @@ traceable.
 
 | Agent | Consumes | Produces | Model | Effort | Tool access |
 |---|---|---|---|---|---|
-| `router` | The raw request | tier, confidence, suggested agents | haiku | default | **read-only**, no Agent |
+| `router` | The raw request | kind and risk records with the rule that fired, suggested agents | haiku | default | **read-only**, no Agent |
 | `analyst` | The raw request | `docs/brief.md` | sonnet | medium | read + write docs |
 | `pm` | brief | `docs/prd.md`, `docs/stories/*.md` | sonnet | medium | read + write docs |
 | `architect` | PRD | `docs/architecture.md`, ADRs, diagrams | **opus** | xhigh | read + write + bash |
@@ -34,8 +34,8 @@ direction: a session left on low effort would otherwise hand the reviewer a
 shallow pass. `docs/MODEL-GUIDE.md` carries the full rationale and how to raise
 the tier deliberately.
 
-`router` pins `haiku`: it answers one three-way question from a short rule
-list and its answer is advice the dispatcher checks.
+`router` pins `haiku`: it walks two short rule tables (request kind and risk)
+and its answer is advice the dispatcher checks.
 
 Two pin `opus` — the roles where reasoning depth changes the result, not
 just the prose:

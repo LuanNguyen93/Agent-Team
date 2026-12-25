@@ -190,10 +190,6 @@ def eval_structural_invariants(dataset: dict, verbose: bool = False) -> Tuple[in
     return passed, total, failures
 
 
-# workflow-router escalates below this confidence.
-ESCALATION_THRESHOLD = 0.80
-
-
 @dataclass
 class RoutingScore:
     passed: int
@@ -207,9 +203,9 @@ def eval_routing_benchmark(dataset: dict, live: bool = False, verbose: bool = Fa
                            key: str = "routing_cases") -> RoutingScore:
     """Scores the routing cases under `key` with fast_router.classify_offline.
 
-    A case passes on the right tier with confidence, or, when it sets
-    expect_low_confidence, on any tier without it. A confident wrong answer and a
-    deferred one (low confidence where an answer was expected) are counted apart.
+    A case passes on its expected_outcome, or, when it sets expect_unclassified,
+    on a deferral (UNCLASSIFIED). A wrong definite outcome (confident wrong) and
+    a deferral where an answer was expected are counted apart.
     """
     sys.path.insert(0, SCRIPT_DIR)
     import fast_router
@@ -220,24 +216,26 @@ def eval_routing_benchmark(dataset: dict, live: bool = False, verbose: bool = Fa
     for case in cases:
         req_id = case["id"]
         inp = case["input"]
-        expect_low = case.get("expect_low_confidence", False)
-        expected = "low confidence" if expect_low else case["expected_tier"]
+        expected = case["expected_outcome"]
+        expect_unclassified = case.get("expect_unclassified", False)
 
         decision = fast_router.classify_offline(inp)
-        confident = decision.confidence >= ESCALATION_THRESHOLD
-        got = f"{decision.tier} at {decision.confidence:.2f}"
+        deferred = decision.outcome == "UNCLASSIFIED"
+        got = f"{decision.outcome} ({decision.rule})"
 
-        if confident != expect_low and (expect_low or decision.tier == case["expected_tier"]):
+        if decision.outcome == expected or (expect_unclassified and deferred):
             score.passed += 1
             status = "PASS"
-        elif confident:
-            score.confident_wrong += 1
-            status = "FAIL"
-        else:
+        elif deferred:
             score.deferred += 1
             status = "DEFER"
+        else:
+            score.confident_wrong += 1
+            status = "FAIL"
 
         if status != "PASS":
+            if expect_unclassified and expected != "UNCLASSIFIED":
+                expected = f"UNCLASSIFIED or {expected}"
             score.failures.append(f"{req_id}: {status} expected {expected}, got {got} for '{inp}'")
         if verbose:
             print(f"  [{status}] {req_id}: '{inp[:40]}...' -> {got}")

@@ -1,583 +1,649 @@
 {
-  "version": "1.0.0",
+  "version": "6.0.0",
   "routing_cases": [
     {
       "id": "quick-01",
       "input": "Fix typo in README line 42",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "trivial_fix"
     },
     {
       "id": "quick-02",
       "input": "Change button background hover color from blue-500 to blue-600 in Header.tsx",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "single_file_css"
     },
     {
       "id": "quick-03",
       "input": "Add missing null check in calculateDiscount utility function",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "unit_bugfix"
     },
     {
       "id": "quick-04",
       "input": "Update copyright year to 2026 in footer component and legal notice",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "minor_text"
     },
     {
       "id": "quick-05",
       "input": "Rename userProfileUrl to avatarUrl in types/user.ts and its callers",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "simple_refactor"
     },
     {
       "id": "feature-01",
       "input": "Add user avatar upload API with S3 storage and an upload dialog in profile settings",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": true,
       "category": "fullstack_feature"
     },
     {
       "id": "feature-02",
       "input": "Implement Stripe webhook handler to record successful subscription invoices in PostgreSQL",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "backend_feature"
     },
     {
       "id": "feature-03",
       "input": "Build a responsive data table with sorting, column filtering, and pagination for order history",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "frontend_feature"
     },
     {
       "id": "feature-04",
       "input": "Add export orders to CSV background job and download notification",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": true,
       "category": "async_job_feature"
     },
     {
       "id": "feature-05",
       "input": "Add 2-Factor Authentication (TOTP) setup flow with QR code and recovery codes",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": true,
       "category": "security_feature"
     },
     {
       "id": "project-01",
       "input": "Design and build a multi-tenant B2B billing and subscription platform from scratch",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "greenfield_system"
     },
     {
       "id": "project-02",
       "input": "Migrate monolithic database and background queue into a distributed event-driven microservices architecture",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "re_architecture"
     },
     {
       "id": "project-03",
       "input": "Rewrite our mobile app from React Native to native Flutter with offline-first local sync",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "platform_rewrite"
     },
     {
       "id": "project-04",
       "input": "Build an AI copilot workspace with streaming markdown chat, vector search indexing, and real-time canvas collaboration",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "complex_product"
     },
     {
       "id": "quick-06",
       "input": "Fix the race condition in the payment ledger double-spend path",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "risky_bugfix"
     },
     {
       "id": "quick-07",
       "input": "Bump lodash to 4.17.21 to clear the audit warning",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "dependency_bump"
     },
     {
       "id": "quick-08",
       "input": "Fix the build, it fails on the lint step",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "word_boundary"
     },
     {
       "id": "quick-09",
       "input": "Refactor the date formatter, no behaviour change",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "pure_refactor"
     },
     {
       "id": "quick-10",
       "input": "Remove unused imports in the auth module",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "cleanup"
     },
     {
       "id": "quick-11",
       "input": "Fix the crash when the profile screen opens with an empty API response",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "surface_words_bugfix"
     },
     {
       "id": "feature-06",
       "input": "Reject emails without a TLD at signup",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "validation_rule"
     },
     {
       "id": "feature-07",
       "input": "Allow admins to deactivate a user account",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "permission_feature"
     },
     {
       "id": "feature-08",
       "input": "Show the author's capital city on the article page",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "word_boundary"
     },
     {
       "id": "feature-09",
       "input": "Send a confirmation email after checkout",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "backend_feature"
     },
     {
       "id": "feature-10",
       "input": "Add a dark mode toggle to the settings screen",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "frontend_feature"
     },
     {
       "id": "project-05",
       "input": "Build a new service that handles all outbound notifications",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "new_service"
     },
     {
       "id": "project-06",
       "input": "Re-architect the ingestion pipeline around a message queue",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "re_architecture"
     },
     {
       "id": "project-07",
       "input": "Build me an inventory management system",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "new_app"
     },
     {
       "id": "project-08",
       "input": "Migrate the database from MySQL to PostgreSQL",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "migration"
     },
     {
       "id": "ambiguous-01",
       "input": "Make the app faster",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "vague_performance",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-02",
       "input": "improve the dashboard",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "vague_improvement",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-03",
       "input": "Add a column to the users table",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "data_model_or_ui",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-04",
       "input": "Fix the login bug and add a password reset screen",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "mixed_quick_feature",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-05",
       "input": "Fix a typo and rewrite the backend from scratch",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "mixed_quick_project",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-06",
       "input": "The checkout page is weird on phones",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "no_verb",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-07",
       "input": "Do something about the architecture",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "bare_topic_word",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "vi-01",
       "input": "sửa lỗi chính tả trong README",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "vietnamese"
     },
     {
       "id": "vi-02",
       "input": "sua loi crash khi bam nut thanh toan",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "vietnamese_no_diacritics"
     },
     {
       "id": "vi-03",
       "input": "đổi tên hàm getUser thành fetchUser",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "vietnamese"
     },
     {
       "id": "vi-04",
       "input": "nang cap thu vien axios len ban moi nhat",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "expected_parallel_safe": false,
       "category": "vietnamese_no_diacritics"
     },
     {
       "id": "vi-05",
       "input": "thêm chức năng xuất báo cáo ra Excel",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "vietnamese"
     },
     {
       "id": "vi-06",
       "input": "them man hinh quan ly nguoi dung",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "vietnamese_no_diacritics"
     },
     {
       "id": "vi-07",
       "input": "cho phép khách hàng hủy đơn hàng",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "expected_parallel_safe": false,
       "category": "vietnamese"
     },
     {
       "id": "vi-08",
       "input": "xây dựng hệ thống quản lý kho từ đầu",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "vietnamese"
     },
     {
       "id": "vi-09",
       "input": "viet lai toan bo ung dung bang Flutter",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "vietnamese_no_diacritics"
     },
     {
       "id": "vi-10",
       "input": "thiết kế lại kiến trúc hệ thống thanh toán",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "expected_parallel_safe": false,
       "category": "vietnamese"
     },
     {
       "id": "vi-11",
       "input": "làm cho app chạy nhanh hơn",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "vietnamese_vague",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-08",
       "input": "Refactor the whole app into microservices",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "quick_word_architecture_scope",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-09",
       "input": "Why does the enable toggle do nothing?",
-      "expected_tier": "QUICK",
+      "expected_outcome": "DIAGNOSIS",
       "expected_parallel_safe": false,
-      "category": "question_bug_report",
-      "expect_low_confidence": true
+      "category": "question_bug_report"
     },
     {
       "id": "ambiguous-10",
       "input": "Build a CRM",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "unscoped_product",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-11",
       "input": "Fix the billing system so it supports multiple currencies",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "quick_then_new_want",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-12",
       "input": "Refactor the backend into separate services",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "restructure_object",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-13",
       "input": "Rename the app and turn it into a marketplace",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "quick_then_new_want",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-14",
       "input": "Fix checkout; also we want subscriptions",
-      "expected_tier": "QUICK",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "quick_then_new_want",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-15",
       "input": "Add OAuth login and replace our whole user store",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "compound_scope",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-16",
       "input": "Add multi currency support to everything",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "feature_scope",
-      "expect_low_confidence": true
+      "expect_unclassified": true
     },
     {
       "id": "ambiguous-17",
       "input": "Build an e-commerce store",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "UNCLASSIFIED",
       "expected_parallel_safe": false,
       "category": "unscoped_product",
-      "expect_low_confidence": true
+      "expect_unclassified": true
+    },
+    {
+      "id": "probe-01",
+      "input": "fix logout crash and add audit log",
+      "expected_outcome": "FEATURE",
+      "expected_parallel_safe": false,
+      "category": "audit_probe",
+      "expect_unclassified": true
+    },
+    {
+      "id": "probe-02",
+      "input": "migrate orders money to minor units",
+      "expected_outcome": "PROJECT",
+      "expected_parallel_safe": false,
+      "category": "audit_probe",
+      "expect_unclassified": true
+    },
+    {
+      "id": "diagnosis-01",
+      "input": "why does the deploy job keep failing?",
+      "expected_outcome": "DIAGNOSIS",
+      "expected_parallel_safe": false,
+      "category": "diagnosis"
+    },
+    {
+      "id": "operation-01",
+      "input": "merge uat into main",
+      "expected_outcome": "OPERATION",
+      "expected_parallel_safe": false,
+      "category": "operation"
+    },
+    {
+      "id": "operation-02",
+      "input": "đẩy nhánh hiện tại lên origin",
+      "expected_outcome": "OPERATION",
+      "expected_parallel_safe": false,
+      "category": "vi_operation"
+    },
+    {
+      "id": "question-01",
+      "input": "is there a way to speed up CI?",
+      "expected_outcome": "QUESTION",
+      "expected_parallel_safe": false,
+      "category": "question"
+    },
+    {
+      "id": "operation-neg-01",
+      "input": "merge the two dropdown components",
+      "expected_outcome": "QUICK",
+      "expected_parallel_safe": false,
+      "category": "not_an_operation",
+      "expect_unclassified": true
+    },
+    {
+      "id": "none-01",
+      "input": "thanks, looks good",
+      "expected_outcome": "UNCLASSIFIED",
+      "expected_parallel_safe": false,
+      "category": "none_fits",
+      "expect_unclassified": true
+    },
+    {
+      "id": "none-02",
+      "input": "asdf qwerty",
+      "expected_outcome": "UNCLASSIFIED",
+      "expected_parallel_safe": false,
+      "category": "none_fits",
+      "expect_unclassified": true
     }
   ],
   "routing_holdout": [
     {
       "id": "h-quick-01",
       "input": "Correct the misspelled word in the onboarding email subject",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "copy"
     },
     {
       "id": "h-quick-02",
       "input": "Upgrade react-query to the latest minor version",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "dependency"
     },
     {
       "id": "h-quick-03",
       "input": "The date formatter crashes when the timestamp is undefined, fix it",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "bugfix"
     },
     {
       "id": "h-quick-04",
       "input": "Rename the OrderSvc class to OrderService everywhere",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "rename"
     },
     {
       "id": "h-quick-05",
       "input": "Fix the off-by-one in the pagination helper",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "bugfix"
     },
     {
       "id": "h-quick-06",
       "input": "Remove the unused imports in the reports module",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "cleanup"
     },
     {
       "id": "h-quick-07",
       "input": "Fix the deadlock in the invoice settlement worker",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "high_risk_bugfix"
     },
     {
       "id": "h-feature-01",
       "input": "Add a forgot-password flow with an email reset link",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "category": "fullstack"
     },
     {
       "id": "h-feature-02",
       "input": "Let admins deactivate a user account from the users list",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "category": "fullstack"
     },
     {
       "id": "h-feature-03",
       "input": "Implement rate limiting on the public search endpoint",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "category": "backend"
     },
     {
       "id": "h-feature-04",
       "input": "Add a filter by status dropdown to the tickets page",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "category": "frontend"
     },
     {
       "id": "h-feature-05",
       "input": "Send a Slack message whenever a deployment fails",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "category": "integration"
     },
     {
       "id": "h-project-01",
       "input": "Create a new inventory management service with its own database and API",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "category": "new_service"
     },
     {
       "id": "h-project-02",
       "input": "Split the monolith into separate services for orders, payments and shipping",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "category": "re_architecture"
     },
     {
       "id": "h-project-03",
       "input": "Build me a food delivery app like the big ones, starting from nothing",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "category": "greenfield"
     },
     {
       "id": "h-project-04",
       "input": "Port the whole backend from Express to Go",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "category": "rewrite"
     },
     {
       "id": "h-vi-01",
       "input": "sửa lỗi nút đăng xuất không hoạt động",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "vi_bugfix"
     },
     {
       "id": "h-vi-02",
       "input": "cap nhat phien ban thu vien lodash",
-      "expected_tier": "QUICK",
+      "expected_outcome": "QUICK",
       "category": "vi_dependency"
     },
     {
       "id": "h-vi-03",
       "input": "thêm chức năng xuất báo cáo ra file Excel",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "category": "vi_feature"
     },
     {
       "id": "h-vi-04",
       "input": "them trang quan ly nguoi dung cho admin",
-      "expected_tier": "FEATURE",
+      "expected_outcome": "FEATURE",
       "category": "vi_feature"
     },
     {
       "id": "h-vi-05",
       "input": "xây dựng ứng dụng đặt lịch khám bệnh hoàn toàn mới",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "category": "vi_greenfield"
     },
     {
       "id": "h-vi-06",
       "input": "tach he thong thanh toan thanh mot dich vu rieng",
-      "expected_tier": "PROJECT",
+      "expected_outcome": "PROJECT",
       "category": "vi_re_architecture"
     },
     {
       "id": "h-amb-01",
       "input": "Clean up the settings area",
-      "expected_tier": "QUICK",
-      "expect_low_confidence": true,
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
       "category": "ambiguous"
     },
     {
       "id": "h-amb-02",
       "input": "The reports are wrong",
-      "expected_tier": "QUICK",
-      "expect_low_confidence": true,
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
       "category": "ambiguous"
     },
     {
       "id": "h-amb-03",
       "input": "cải thiện trải nghiệm người dùng",
-      "expected_tier": "QUICK",
-      "expect_low_confidence": true,
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
       "category": "ambiguous"
     },
     {
       "id": "h-amb-04",
       "input": "Look into the notifications thing",
-      "expected_tier": "QUICK",
-      "expect_low_confidence": true,
+      "expected_outcome": "DIAGNOSIS",
       "category": "ambiguous"
     }
   ],

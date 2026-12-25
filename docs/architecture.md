@@ -4,7 +4,7 @@
 Agent Team v0.8.0 extends the multi-harness plugin architecture (Claude Code source of truth in `plugins/agent-team/`, transpiled to Antigravity via `scripts/build-antigravity.sh` and exported to Codex via `scripts/build-codex.sh`) with three new structural mechanisms:
 1. **Obsidian Second-Brain Distillation Substrate** (`skills/obsidian-second-brain/` + `scripts/obsidian_distill.py`): Local-first Markdown knowledge graph with YAML frontmatter, `[[wikilinks]]`, callouts, and `00-MOC.md` index maintenance.
 2. **Deterministic In-Flight Self-Correction & Two-Strike Circuit Breaker** (`skills/debug-rca/`, `skills/tdd-discipline/`, and implementer/debugger agents): Prevents intra-turn FlipFlop loops by mandating a Failed-Hypothesis Ledger and git-revert pivot after 2 strikes on the same error signature.
-3. **System One Small-Model Decision Engine** (`skills/workflow-router/`, `skills/context-discipline/`, `scripts/fast_router.py --offline`): Routes binary/triage decisions to deterministic rules or `haiku`/`flash-lite` before spending frontier tokens.
+3. **System One Small-Model Decision Engine** (`skills/workflow-router/`, `skills/context-discipline/`, `scripts/fast_router.py --offline`): Routes binary/triage decisions to deterministic rules or `haiku`/`flash-lite` before spending frontier tokens. (superseded in 0.23.0: `fast_router.py` is an ordered rule table with an explicit not-classified outcome.)
 
 ## Constraints that drove the design
 - **Zero external runtime dependencies**: Scripts must run on any user's Python 3 standard library and POSIX `bash`.
@@ -27,7 +27,7 @@ Rationale for Option B: Fits the existing codebase's exact pattern (`contrast.py
 | `skills/obsidian-second-brain/scripts/obsidian_distill.py` | Creating/merging atomic Obsidian notes with YAML frontmatter, updating `00-MOC.md`, and linting vault links/frontmatter | Running an LLM or external database |
 | `skills/debug-rca/SKILL.md` & `skills/tdd-discipline/SKILL.md` | In-flight Two-Strike Rule, Failed-Hypothesis Ledger, and 7 Immutable Engineering Invariants | Inter-agent pass counting (owned by `workflow-router`) |
 | `skills/architecture-discipline/SKILL.md` & `skills/backend-discipline/SKILL.md` | Single Fit-for-Purpose Solution Rule, Modern Global Business Domains, and Immutable Engineering Invariants | UI styling (owned by `design-intelligence`) |
-| `scripts/fast_router.py` | Online (`gemini-2.5-flash`) and deterministic `--offline` System One classification + strike-count triage | Spawning subagents directly |
+| `scripts/fast_router.py` | Online (`gemini-2.5-flash`) and deterministic `--offline` System One classification (superseded in 0.23.0: an ordered rule table with an explicit not-classified outcome; `loop_ledger.py` counts passes and attempts) | Spawning subagents directly |
 | `scripts/eval.py` & `evals/benchmark.json` | Verifying all structural prompt invariants and routing accuracy across all 10 user objectives | Mutating plugin files |
 
 ## Dependency rule

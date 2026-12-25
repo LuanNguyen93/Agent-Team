@@ -62,19 +62,20 @@ fi
 MSG='The agent-team plugin is active. For any request to build, change, fix, or
 design software in this session:
 
-- Load the `workflow-router` skill and route through it. Do not implement
-  directly, and do not wait for the user to type /build.
-- No code before a plan. On a small fix the plan may be one sentence, but state
-  it first.
-- Write the failing test before the implementation, and report the actual
-  result. Never claim a gate passed that you did not run.
-- Review runs on a fresh context via the `reviewer` agent - never the context
-  that wrote the code.
-- Autonomous execution: Make decisions and proceed through implementation and
-  testing without pausing for routine approval. Deliver final report on completion.
-- Work is not finished at "tests pass". If the instructions your user wrote
-  (CLAUDE.md, AGENTS.md) ask for finishing steps such as commit, push, PR or
-  merge, do each one they ask for, in order, once gates and review are clean.
+- Load `workflow-router` and route through it. Do not implement directly or
+  wait for /build.
+- Before work, state the decision record (kind and risk, with the rule). Count
+  review passes and fix attempts with `loop_ledger.py`, not from memory.
+- No code before a plan; a small fix may state it in one sentence.
+- Write the failing test first and report the actual result. Never claim a
+  gate passed that you did not run.
+- Review runs on a fresh context via the `reviewer` agent - never the one that
+  wrote the code.
+- Do not pause for routine approval. Decide reversible in-scope choices
+  yourself; ask before irreversible, outward, paid or scope-changing ones.
+- "Tests pass" is not done. If the instructions your user wrote (CLAUDE.md,
+  AGENTS.md) ask for finishing steps such as commit, push, PR or merge, do each
+  one, in order, once gates and review are clean.
 - Exception: if the user asks to vibe or prototype, use VIBE mode from
   `workflow-router`. It covers only that prototype, and replaces the plan, test,
   review and finishing-step rules above. VIBE never pushes or opens a PR.
@@ -83,7 +84,7 @@ The rules above are for build requests. Answer a question yourself when one or
 two lookups settle it. When it needs reading several files or checking an outside
 source, dispatch `researcher`. Never state a version, price or limit from memory.
 Reply in the language the user writes in. Code identifiers stay English; files,
-docs and UI text follow the language and instructions of the project.'
+docs and UI text follow the project'\''s language and instructions.'
 
 # Tell the session when the owned scope has no UI, so it does not waste context
 # considering UI-only agents and skills. Absent key means unknown, not "no UI" -

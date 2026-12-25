@@ -4,6 +4,8 @@ Each role's consumer needs specific fields. Produce these, in this order, after
 whatever narrative the role calls for. Every shape ends with the closing block
 from `SKILL.md`.
 
+Decision records, ask-or-decide, ADR and loop tables: `decisions.md`.
+
 ## The verdict line
 
 A role that judges something — `reviewer`, `qa-verifier`, `debugger` — ends

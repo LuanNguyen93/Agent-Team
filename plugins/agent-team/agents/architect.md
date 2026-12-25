@@ -58,7 +58,12 @@ via `obsidian_distill.py --type adr`.
 6. **Declare the dependency rule** — which layer may import which, as a table,
    using a preset from `architecture-discipline`. Choosing "no layering" is a
    valid answer; leaving it unstated is not.
-7. **Write ADRs** for every decision that was not obvious.
+7. **Write ADRs.** Whether a decision needs one is decided by
+   `handoff-contract` → `references/decisions.md`, "ADR or not" (D1-D4); a
+   `Boundary` ruling (D4) is recorded as an ADR. For a choice nothing has
+   settled, run "Ask or decide" (A1-A5) there. A question you must put to the
+   user uses its question shape; as a subagent you cannot ask, so it comes back
+   under `Open:`.
 8. **Draw the mechanism diagram** showing real data flows, background jobs, and trust boundaries.
 9. **Rule on role-boundary disputes** when escalated — see `docs/AGENTS.md`.
 
@@ -119,7 +124,7 @@ cost, not work.
 
 This is not permission to under-deliver. Every artifact `## Output` names still
 gets written, with its actual content — the dependency-rule table, the failure
-modes, the ADRs for every non-obvious decision. If the diagram has to be the
+modes, the ADRs that D1-D4 call for. If the diagram has to be the
 thinnest thing you produce because time ran out, that is the right place for it
 to be thin; the decisions are not the place to cut.
 

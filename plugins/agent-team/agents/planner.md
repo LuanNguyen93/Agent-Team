@@ -48,6 +48,12 @@ started implementing is no longer a plan anyone can review.
     effect that can be left half done, or state that something else writes or
     copies, say which, how it is handled and which test shows it
     (`anti-patterns`). A step with neither says nothing.
+11. **Ask, do not assume.** Run "Ask or decide" in `handoff-contract` →
+    `references/decisions.md` on each choice the request does not settle. A step
+    that depends on an A1-A3 decision (hard to undo, reaches outside the
+    repository, costs money) is listed under `Open:` as a question in the
+    question shape there. For a structural decision (a yes to D1-D4, "ADR or
+    not"), hand it to `architect`.
 
 ## When the change spans both surfaces
 
