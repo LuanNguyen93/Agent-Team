@@ -3,6 +3,7 @@
 import contextlib
 import dataclasses
 import io
+import itertools
 import json
 import os
 import re
@@ -214,6 +215,281 @@ class ProbeTest(RouterAssertions):
 
     def test_chatter_and_noise_are_unclassified(self):
         self.assert_unclassified("thanks, looks good", "asdf qwerty", "")
+
+
+class MixedRequestTest(RouterAssertions):
+    """A request that asks for more than its first clause says."""
+
+    def assert_not_read_only(self, *texts):
+        for text in texts:
+            for variant in (text, plain(text), unicodedata.normalize("NFD", text)):
+                with self.subTest(text=variant):
+                    decision = router.classify_offline(variant)
+                    self.assertNotIn(decision.outcome, ("QUESTION", "DIAGNOSIS"), decision.rule)
+
+    def assert_no_tier(self, *texts):
+        for text in texts:
+            with self.subTest(text=text):
+                decision = router.classify_offline(text)
+                self.assertEqual(decision.outcome, "UNCLASSIFIED", decision.rule)
+                self.assertNotRegex(router.format_line(decision), BACKTICKED_TIER_RE)
+
+    def test_a_question_joined_to_a_change_is_not_read_only(self):
+        self.assert_not_read_only(
+            "how does login work, and add a remember me checkbox",
+            "what is wrong with the login form, repair it",
+            "should we migrate to postgres? do it",
+            "why does the export fail and implement a retry",
+            "which library handles dates? go ahead",
+            "how does the cache work. Remove it",
+            "why is the page slow, then update the query",
+            "how is the session stored and also delete the old cookie",
+            "what is wrong with the change and fix it",
+            "investigate the slow report, then please change the query",
+            "why does the build fail \u2014 write a test for it")
+
+    def test_a_vietnamese_question_joined_to_a_change_is_not_read_only(self):
+        for text in ("tại sao build lỗi, sửa giúp tôi",
+                     "làm sao đăng nhập nhanh hơn? làm đi",
+                     "có cách nào gọn hơn không, xoá hàm cũ",
+                     "tại sao trang chậm và cập nhật câu truy vấn",
+                     "có nên dùng cache không? triển khai luôn"):
+            self.assert_not_read_only(text)
+        # "thêm" counts only accented: plain "them" is an English word.
+        text = "đăng nhập hoạt động thế nào, thêm nút ghi nhớ"
+        self.assertNotEqual(router.classify_offline(text).outcome, "QUESTION", text)
+
+    def test_a_change_verb_inside_the_question_leaves_it_pure(self):
+        for text, outcome in (("how do I add a column?", "QUESTION"),
+                              ("why does adding a row fail?", "DIAGNOSIS"),
+                              ("how to add and remove rows?", "QUESTION"),
+                              ("how do I add, edit and delete users?", "QUESTION"),
+                              ("how does login work and where is it configured?", "QUESTION"),
+                              ("làm thế nào để xoá cache, làm sao biết đã xong?", "QUESTION")):
+            with self.subTest(text=text):
+                self.assert_outcome(text, outcome)
+
+    def test_a_schema_change_is_never_given_a_tier(self):
+        english = ("add a last_login column to users",
+                   "Add a column to the users table",
+                   "drop the email column from users",
+                   "alter the orders table",
+                   "add an index on orders.created_at",
+                   "add a unique constraint to users.email",
+                   "drop the foreign key on invoices",
+                   "create an audit_log table",
+                   "rename the status column",
+                   "change the type of the amount column",
+                   "make the email column unique",
+                   "fix the lookup and add an index")
+        vietnamese = ("thêm cột ghi chú",
+                      "xoá cột email",
+                      "xóa cột email",
+                      "đổi kiểu cột amount",
+                      "thêm ràng buộc cho bảng users",
+                      "tạo bảng audit_log",
+                      "thêm index cho cột created_at")
+        self.assert_no_tier(*english, *vietnamese, *map(plain, vietnamese))
+
+    def test_ui_words_near_a_schema_word_stay_classified(self):
+        for text, outcome in (("add an export to CSV button on the orders table", "FEATURE"),
+                              ("Build a responsive data table with sorting and column filtering", "FEATURE"),
+                              ("Fix the column width in the report", "QUICK")):
+            with self.subTest(text=text):
+                self.assert_outcome(text, outcome)
+
+    def test_an_operation_mixed_with_an_edit_is_deferred(self):
+        texts = ("deploy to prod then bump the version",
+                 "bump the version then deploy to prod",
+                 "merge uat into main and fix the login bug",
+                 "deploy the app to staging and add a health endpoint",
+                 "please push this branch to origin, then update the changelog",
+                 "deploy to prod then delete the unused helper functions",
+                 "merge uat vào main rồi sửa lỗi đăng nhập",
+                 "triển khai lên production rồi thêm nút xuất file")
+        self.assert_no_tier(*texts)
+        for text in texts:
+            with self.subTest(text=text):
+                self.assertIn("operation", router.classify_offline(text).reason)
+
+    def test_an_operation_alone_or_followed_by_another_stays_an_operation(self):
+        for text in ("merge uat into main",
+                     "push the fix to origin",
+                     "commit and push the changes",
+                     "merge uat into main and delete the feature branch",
+                     "merge uat into main and delete it"):
+            with self.subTest(text=text):
+                self.assert_outcome(text, "OPERATION", "R03")
+
+
+class SecondRequestTest(RouterAssertions):
+    """A request that opens as a question or an operation never ends in a tier.
+
+    It is read-only, or an operation, only when every part of it is recognised as
+    one. The rest defers, so no list of change verbs has to be complete.
+    """
+
+    # "frobnicate" is in no word list: an unknown verb must defer as "fix" does.
+    CHANGES = ("fix it", "optimize it", "frobnicate it", "frobnicate the worker", "resolve it",
+               "add a retry button", "build a new app from scratch", "rename the helper",
+               "document it in the README", "sửa lỗi giúp mình", "xử lý giúp mình", "chỉnh lại giúp",
+               "thêm màn hình đăng nhập", "tối ưu câu truy vấn")
+    # Nouns that are also build verbs, and an explicit "change nothing".
+    INNOCENT = ("build and deploy", "build and test jobs", "export, import and support pages",
+                "make no code changes", "create a booking system")
+    QUESTIONS = ("why does the CI fail on lint", "why is this slow", "how does login work",
+                 "what does the script do", "which library handles dates",
+                 "is there a way to speed up CI", "should we use a cache",
+                 "are the nightly jobs slow", "investigate the crash", "look into the flaky test",
+                 "can you check why the build fails", "could you explain how the cache works",
+                 "please tell me why login fails", "the export fails, why",
+                 "tại sao build lỗi", "vì sao trang trắng", "làm sao đăng nhập nhanh hơn",
+                 "có cách nào gọn hơn không", "điều tra lỗi thanh toán",
+                 "tìm nguyên nhân trang chậm", "đăng nhập hoạt động thế nào")
+    BREAKS = ("? ", ", ", ". ", "; ", ": ", "! ", "\n", "\n- ", " - ", " — ", " (", " and ", ", and ",
+              " then ", ", then ", " and also ", ", please ", "? can you ", " & ",
+              " và ", " rồi ", ", sau đó ")
+    # No visible second clause, so a deferral is not promised here. No tier still is.
+    BLURRED = (" ", " or ", " but ", " so ", " to ", " with ", " after you ", "/")
+    OPERATIONS = ("merge uat into main", "merge the PR", "push this branch to origin",
+                  "tag the release", "deploy the app to staging", "run the migrations on staging",
+                  "commit and push the changes", "đẩy nhánh này lên origin", "gộp nhánh uat vào main")
+    OPERATION_BREAKS = BREAKS + (" once you ", " after you ", " with ", " when you ", " before you ",
+                                 " but ", " so ", " by ", " sau khi ")
+
+    def variants(self, *texts):
+        for text in texts:
+            yield from sorted({text, plain(text), unicodedata.normalize("NFD", text), text.upper()})
+
+    def assert_never_a_tier(self, text):
+        decision = router.classify_offline(text)
+        self.assertNotIn(decision.outcome, router.TIERS, f"{text!r}: {decision.rule}")
+        self.assertNotRegex(router.format_line(decision), BACKTICKED_TIER_RE)
+        return decision.outcome
+
+    def assert_all(self, texts, allowed):
+        """One failure that counts and samples the wrong ones: there are thousands of texts."""
+        wrong, total = [], 0
+        for text in texts:
+            total += 1
+            decision = router.classify_offline(text)
+            if decision.outcome not in allowed or BACKTICKED_TIER_RE.search(router.format_line(decision)):
+                wrong.append(f"{decision.outcome} {decision.rule} {text!r}")
+        self.assertGreater(total, 0)
+        self.assertFalse(wrong, f"{len(wrong)} of {total}, e.g.\n" + "\n".join(wrong[::len(wrong) // 12 + 1]))
+
+    @staticmethod
+    def combine(*parts):
+        for pieces in itertools.product(*parts):
+            text = "".join(pieces)
+            yield from (text, plain(text) + "?")
+
+    def test_nouns_that_are_also_verbs_do_not_turn_a_question_into_a_tier(self):
+        for text in ("why does the CI fail on lint, build and deploy?",
+                     "can you check why the CI fails on lint, build and deploy?",
+                     "investigate why the lint, build and test jobs fail",
+                     "why does the pipeline fail at the lint, build step?",
+                     "what does the script do, build or deploy?",
+                     "investigate the crash, make no code changes",
+                     "can you explain how the lint, build and deploy steps work?",
+                     "are the lint, build and deploy jobs slow?",
+                     "the pipeline is red, why does it fail on lint, build and deploy?"):
+            with self.subTest(text=text):
+                self.assertIn(self.assert_never_a_tier(text), ("DIAGNOSIS", "QUESTION", "UNCLASSIFIED"))
+
+    def test_a_change_no_word_list_names_is_deferred(self):
+        for text in self.variants("why is this slow? optimize it",
+                                  "why is the test flaky? stabilize it",
+                                  "why does login fail, resolve it",
+                                  "tại sao build lỗi, xử lý giúp mình",
+                                  "how does this work? document it in the README",
+                                  "vì sao trang trắng? chỉnh lại giúp"):
+            with self.subTest(text=text):
+                self.assert_outcome(text, "UNCLASSIFIED")
+
+    def test_an_operation_that_waits_for_an_edit_is_deferred(self):
+        for text in self.variants("merge the PR once you add the changelog entry",
+                                  "merge the PR after updating the README",
+                                  "tag the release with a new changelog entry"):
+            with self.subTest(text=text):
+                self.assert_outcome(text, "UNCLASSIFIED")
+
+    def test_property_a_question_with_a_second_request_defers(self):
+        self.assert_all(self.combine(self.QUESTIONS, self.BREAKS, self.CHANGES), ("UNCLASSIFIED",))
+
+    def test_property_a_question_is_never_given_a_tier(self):
+        allowed = ("QUESTION", "DIAGNOSIS", "UNCLASSIFIED")
+        self.assert_all(self.combine(self.QUESTIONS, self.BREAKS, self.INNOCENT), allowed)
+        self.assert_all(self.combine(self.QUESTIONS, self.BLURRED, self.CHANGES + self.INNOCENT), allowed)
+
+    def test_property_an_operation_with_an_edit_defers(self):
+        self.assert_all(self.combine(self.OPERATIONS, self.OPERATION_BREAKS, self.CHANGES), ("UNCLASSIFIED",))
+
+    def test_property_an_operation_is_never_given_a_tier(self):
+        allowed = ("OPERATION", "UNCLASSIFIED")
+        self.assert_all(self.combine(self.OPERATIONS, self.OPERATION_BREAKS, self.INNOCENT), allowed)
+        self.assert_all(self.combine(self.OPERATIONS, self.BLURRED, self.CHANGES + self.INNOCENT), allowed)
+
+    def test_a_change_worded_as_a_question_is_not_read_only(self):
+        for text in ("how about adding a dark mode?",
+                     "why don't you add a retry?",
+                     "why not just optimize it?",
+                     "what I want is a dark mode toggle",
+                     "do you mind tidying up the header?",
+                     "users should know why the upload failed"):
+            with self.subTest(text=text):
+                self.assert_outcome(text, "UNCLASSIFIED")
+
+    def test_a_vietnamese_question_word_after_the_subject_is_still_a_question(self):
+        for text in self.variants("sửa lỗi này thế nào?",
+                                  "thêm nút đăng xuất như thế nào?",
+                                  "đẩy code lên main thế nào?",
+                                  "build này tại sao lỗi?"):
+            with self.subTest(text=text):
+                self.assertIn(self.assert_never_a_tier(text), ("QUESTION", "DIAGNOSIS", "UNCLASSIFIED"))
+
+    def test_parts_that_still_belong_to_the_question_keep_it_read_only(self):
+        for text, outcome in (
+                ("how do I add a column?", "QUESTION"),
+                ("why does adding a row fail?", "DIAGNOSIS"),
+                ("how do I start and stop the server?", "QUESTION"),
+                ("how do auth and billing talk to each other?", "QUESTION"),
+                ("how do the lint, build and deploy steps work?", "QUESTION"),
+                ("how do the router and the reviewer interact?", "QUESTION"),
+                ("what is the difference between main and uat?", "QUESTION"),
+                ("why is CI so slow?", "DIAGNOSIS"),
+                ("why does it pass locally but fail in CI?", "DIAGNOSIS"),
+                ("why does the build fail, and how do I fix it?", "DIAGNOSIS"),
+                ("why does login fail? it worked yesterday", "DIAGNOSIS"),
+                ("why does login fail? thanks", "DIAGNOSIS"),
+                ("why does the upload crash? don't change anything", "DIAGNOSIS"),
+                ("investigate the crash, make no code changes", "DIAGNOSIS"),
+                ("the export fails, why?", "DIAGNOSIS"),
+                ("login is slow, is there a way to speed it up?", "QUESTION"),
+                ("I want to know why the build fails", "DIAGNOSIS"),
+                ("giúp mình tìm hiểu vì sao build lỗi", "DIAGNOSIS")):
+            with self.subTest(text=text):
+                self.assert_outcome(text, outcome)
+
+    def test_parts_that_still_belong_to_the_operation_keep_it_one(self):
+        for text in ("merge the PR after CI passes",
+                     "merge the PR once the checks are green, thanks",
+                     "merge the PR with squash",
+                     "commit the changes with message \"fix typo\"",
+                     "revert the last commit and redeploy",
+                     "merge uat into main, then deploy to production",
+                     "merge feat/x and feat/y into main",
+                     "commit the changes and push"):
+            with self.subTest(text=text):
+                self.assert_outcome(text, "OPERATION", "R03")
+
+    def test_a_command_worded_as_a_question_keeps_its_tier(self):
+        for text, outcome in (("can you add a CSV export?", "FEATURE"),
+                              ("could you fix the typo in the README?", "QUICK"),
+                              ("The date formatter crashes, can you fix it?", "QUICK"),
+                              ("fix the login bug and tell me why it failed", "QUICK")):
+            with self.subTest(text=text):
+                self.assert_outcome(text, outcome)
 
 
 class WordListTest(RouterAssertions):

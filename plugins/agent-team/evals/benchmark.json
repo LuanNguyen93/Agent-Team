@@ -484,6 +484,134 @@
       "expected_parallel_safe": false,
       "category": "none_fits",
       "expect_unclassified": true
+    },
+    {
+      "id": "probe-03",
+      "input": "how does login work, and add a remember me checkbox",
+      "expected_outcome": "FEATURE",
+      "expected_parallel_safe": false,
+      "category": "audit_probe",
+      "expect_unclassified": true
+    },
+    {
+      "id": "probe-04",
+      "input": "what is wrong with the login form, repair it",
+      "expected_outcome": "QUICK",
+      "expected_parallel_safe": false,
+      "category": "audit_probe",
+      "expect_unclassified": true
+    },
+    {
+      "id": "probe-05",
+      "input": "should we migrate to postgres? do it",
+      "expected_outcome": "PROJECT",
+      "expected_parallel_safe": false,
+      "category": "audit_probe",
+      "expect_unclassified": true
+    },
+    {
+      "id": "probe-06",
+      "input": "add a last_login column to users",
+      "expected_outcome": "QUICK",
+      "expected_parallel_safe": false,
+      "category": "audit_probe",
+      "expect_unclassified": true
+    },
+    {
+      "id": "compound-01",
+      "input": "why does the CI fail on lint, build and deploy?",
+      "expected_outcome": "DIAGNOSIS",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-02",
+      "input": "can you check why the CI fails on lint, build and deploy?",
+      "expected_outcome": "DIAGNOSIS",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-03",
+      "input": "investigate why the lint, build and test jobs fail",
+      "expected_outcome": "DIAGNOSIS",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-04",
+      "input": "what does the script do, build or deploy?",
+      "expected_outcome": "QUESTION",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-05",
+      "input": "investigate the crash, make no code changes",
+      "expected_outcome": "DIAGNOSIS",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-06",
+      "input": "why is this slow? optimize it",
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-07",
+      "input": "why does login fail, resolve it",
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-08",
+      "input": "tại sao build lỗi, xử lý giúp mình",
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-09",
+      "input": "how does this work? document it in the README",
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-10",
+      "input": "vì sao trang trắng? chỉnh lại giúp",
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-11",
+      "input": "merge the PR once you add the changelog entry",
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-12",
+      "input": "tag the release with a new changelog entry",
+      "expected_outcome": "UNCLASSIFIED",
+      "expect_unclassified": true,
+      "category": "compound"
+    },
+    {
+      "id": "compound-13",
+      "input": "how do auth and billing talk to each other?",
+      "expected_outcome": "QUESTION",
+      "category": "compound"
+    },
+    {
+      "id": "compound-14",
+      "input": "merge the PR after CI passes",
+      "expected_outcome": "OPERATION",
+      "category": "compound"
     }
   ],
   "routing_holdout": [

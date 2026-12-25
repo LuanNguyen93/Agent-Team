@@ -80,7 +80,8 @@ When you summarise what happened, keep:
 
 Drop the reasoning that led there, the paths you abandoned, and the full output
 of anything that passed. A gate that passed needs one line; a gate that failed
-needs its real output.
+needs its real output. A failed tool call is waste in the context too:
+`tool-discipline` covers the ones that are predictable.
 
 ## 4. What must survive a compaction
 
@@ -166,7 +167,7 @@ Frontier reasoning models (`opus`, `pro`) are expensive and slow. Modern small m
    - **Search Folding**: Run on `haiku` / `flash`.
    - **Core TDD Implementation & Planning (`sonnet` / `inherit` -> Gemini 4 Hydrogen `medium`/`high`)**:
      Handles 80%+ of execution (`analyst`, `pm`, `ux-designer`, `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer`, `qa-verifier`) with fast tool-calling and flat token economics (`$1.50/$7.50`), avoiding Argon/Carbon latency and cost overhead.
-   - **Architecture & Strike-2 RCA Debugging (`opus` / `pro` or Hydrogen `xhigh`)**: Reserve `pro` exclusively for `architect` (system boundaries/ADRs) and `debugger` after Two-Strike escalation.
+   - **Architecture & RCA Debugging (`opus` / `pro` or Hydrogen `xhigh`)**: Reserve `pro` exclusively for `architect` (system boundaries/ADRs) and `debugger` on a gate failure or a fix that did not hold.
 2. **Selective File Inspection & ACI Context Kernel (`context_kernel.py`)**:
    - Never dump an entire 800-line file into context just to inspect a 20-line function.
    - Use `python3 plugins/agent-team/scripts/context_kernel.py skeleton <dir_or_file>` (RepoGraph / Aider AST Skeletonization — cuts ~93% of tokens) to inspect signatures and `[Lstart-Lend]` coordinates first.

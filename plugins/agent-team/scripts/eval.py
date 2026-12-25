@@ -164,7 +164,7 @@ def eval_structural_invariants(dataset: dict, verbose: bool = False) -> Tuple[in
         ("Modern Business Domains: AI, FinTech, Multi-Tenant SaaS", arch_disc_text, r"Modern Global Business Domain Invariants.*FinTech & Ledger Integrity"),
         ("Anti-Hype Single Fit-for-Purpose Solution Rule", arch_disc_text, r"Anti-Hype Single Fit-for-Purpose Solution|Do Not Follow the Crowd"),
         ("System One Small-Model Decision Matrix", router_skill_text, r"System One Small-Model Decision Matrix.*--offline"),
-        ("Executive Human-Control & Radical Honesty Dashboard", report_disc_text, r"Executive Human-Control & Radical Honesty Dashboard.*Strike count"),
+        ("Executive Human-Control & Radical Honesty Dashboard", report_disc_text, r"Executive Human-Control & Radical Honesty Dashboard.*Never hide failed attempts.*Failed-Hypothesis Ledger.*Loop line:"),
         ("Task & Checklist State Sync (RED-GREEN-REFACTOR-TICK)", tdd_text, r"TICK — atomic task & checklist state synchronization.*task_sync\.py"),
         ("Multi-Job Daily/Weekly Pulse Reporting", pulse_text, r"pulse_report\.py.*Copy-Paste Standup"),
         ("Big-Tech SSOT Docs & Zero Code Garbage Gate", read_text("skills/artifact-templates/SKILL.md") + "\n" + read_text("skills/quality-gates/SKILL.md"), r"Big-Tech SSOT & Anti-Doc-Sprawl Rule.*garbage_sweep\.py"),

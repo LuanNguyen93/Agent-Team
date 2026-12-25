@@ -113,6 +113,7 @@ class Pointers(unittest.TestCase):
                 "database-architecture",
                 "code-navigation",
                 "anti-patterns",
+                "tool-discipline",
             ],
         )
 

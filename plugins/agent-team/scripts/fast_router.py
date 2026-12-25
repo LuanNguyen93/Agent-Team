@@ -6,6 +6,7 @@ Names the kind of an incoming request from a closed set of outcomes: a tier
 (QUICK, FEATURE, PROJECT), a non-build kind (QUESTION, DIAGNOSIS, OPERATION) or
 UNCLASSIFIED. Offline it walks an ordered rule table (`--explain` shows the walk,
 `--validate` checks the table); with a key it asks Gemini under a schema.
+The pattern tables and word lists are in `fast_router_patterns.py`.
 
 Standard library only: this ships inside a plugin and runs on whatever Python
 the user has, so it cannot assume `requests` or `pydantic` are installed.
@@ -24,6 +25,19 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from typing import Callable, List, NamedTuple, Optional, Sequence
+
+# Loaded by path (the tests, an importlib caller), this file's folder is not on sys.path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fast_router_patterns import (  # noqa: E402
+    ACCENTED_CHANGE_PATTERN, ACCENTED_FEATURE_PATTERN, ASKS_FOR_WORK_PATTERNS, BACKEND_PATTERN,
+    COMPOUND_PATTERNS, DOUBT_PATTERNS, FAILURE_PATTERN, FEATURE_DOUBT_PATTERNS, FEATURE_PATTERNS,
+    FRONTEND_PATTERN, INVESTIGATE_PATTERNS, ONE_QUESTION, OPERATION_PATTERNS, PROJECT_PATTERNS,
+    QUESTION_PATTERNS, QUICK_PATTERNS, RESTRUCTURE_PATTERN, SCOPE_PATTERNS, SMALL_UNITS,
+    WHY_PATTERNS, _ACCENTED_ASK_FOR_WORK, _ALSO_ASKS, _ASKS, _ASKS_LATE, _BUILD_OBJECT,
+    _CLAUSE_BREAK, _COMMAND, _EDIT_CLAUSE, _HARMLESS, _NAMES_AN_EDIT, _NOUN_PHRASE,
+    _OPERATION_BREAK, _OPERATION_END, _OPERATION_LEAD, _PART_BREAK, _POLITE, _QUESTION_BREAK,
+    _STILL_THE_OPERATION, _SYMPTOM, _VI_SUBJECT_WHY,
+)
 
 TIERS = ("QUICK", "FEATURE", "PROJECT")
 # VIBE is not here: only the user's own words declare it, which the skill reads.
@@ -178,227 +192,6 @@ def route_request(
         raise RuntimeError(f"Failed to parse structured response from Gemini: {err}") from None
 
 
-# The offline rules. Patterns run on lowercased text with diacritics stripped, so
-# Vietnamese typed with or without them matches the same entry. The aim is to know
-# when the rules do not know, not to cover every phrasing.
-
-# Not preposition, so "create a button for the app" does not read as a new app.
-_WORD = r"(?:(?!(?:for|to|in|on|of|with|from|that)\b)[\w-]+ )"
-_NOT_PART_OF_AN_APP = r"(?!\s+(?:icon|logo|name|settings?|screen|page|button|tray|version))"
-
-PROJECT_PATTERNS = (
-    r"\bfrom scratch\b",
-    r"\bgreenfield\b",
-    r"\bre-?architect\w*",
-    r"\bre-?writ(?:e|ing)\b[^.,;]{0,30}?\b(?:app|application|system|service|backend|frontend"
-    r"|platform|codebase|engine|server|client|website)\b",
-    r"\bnew (?:micro-?)?(?:app|application|service|subsystem|system|platform)\b" + _NOT_PART_OF_AN_APP,
-    r"\b(?:build|create|design|develop)(?: me)? (?:a|an|our) " + _WORD
-    + r"{0,3}?(?:app|application|system|platform|workspace|marketplace)\b" + _NOT_PART_OF_AN_APP,
-    r"\b(?:design|build|introduce|move|split|convert|migrat\w+|redesign|rework)\b[^.]{0,80}"
-    r"\b(?:architecture|microservices|multi-tenan(?:t|cy)|event-driven)\b",
-    r"\bnew (?:architecture|data model|database schema)\b",
-    r"\bmigrat\w*\b[^.]{0,40}\b(?:monolith\w*|database|backend|platform|app)\b",
-    r"\b(?:multiple|several) epics\b",
-    r"\b(?:xay dung|viet|lam|thiet ke|phat trien)\b[^.]{0,80}\btu dau\b",
-    r"\bviet lai\b[^.]{0,30}\b(?:he thong|ung dung|app|backend|frontend|toan bo|website)\b",
-    r"\b(?:xay dung|xay|tao|thiet ke|phat trien|lam)(?: mot)? (?:he thong|ung dung|nen tang|dich vu moi|app moi)\b",
-    r"\b(?:thiet ke|xay dung)(?: lai)? kien truc\b|\btai kien truc\b|\bkien truc (?:moi|lai)\b",
-    r"\b(?:di chuyen|chuyen doi)\b[^.]{0,40}\b(?:he thong|co so du lieu|database|kien truc|microservices)\b",
-)
-
-# Matched first and cut out of the text, so "add a missing null check" does not
-# also count as the feature verb "add".
-QUICK_PATTERNS = (
-    r"\badd(?:ing)? (?:a |an |the )?(?:missing )?(?:null checks?|code comments?|comments? (?:to|explaining)|type annotations?)\b",
-    r"\b(?:typos?|misspell\w*|spelling|null checks?|copyright|code comments?|dead code)\b",
-    r"\b(?:hover|button) colou?r\b",
-    r"\bunused (?:imports?|variables?)\b",
-    r"\bhandle (?:a )?(?:null|undefined)\b",
-    r"\bno behaviou?r(?:al)? change\b",
-    r"\blint (?:errors?|warnings?)\b",
-    r"\b(?:fix(?:es|ed|ing)?|bugs?|bugfix|hotfix|bump(?:ing)?|rename|refactor(?:ing)?|crash(?:es|ing)?)\b",
-    r"\b(?:upgrade|update)\b[^.]{0,40}\b(?:dependenc\w+|packages?|library|to v?\d+\.\d+)",
-    r"\bsua\b[^.]{0,20}\bloi\b|\bkhac phuc loi\b|\bchinh ta\b",
-    r"\bdoi (?:ten|mau)\b",
-    r"\b(?:nang cap|cap nhat) (?:thu vien|phien ban|dependency|package)\b",
-)
-
-# Imperative position: start of the request or of a clause. Elsewhere these words
-# are usually nouns ("fix the build", "the support page").
-_CLAUSE = r"(?:^|[.;,]\s*|\band |\bplease )"
-_VI_THING = (r"(?:man hinh|nut|tinh nang|chuc nang|trang|api|endpoint|cot|truong|bo loc"
-             r"|form|bao cao|dang nhap|thong bao|che do)\b")
-
-# A bare verb is the request's action only at the start of a clause or after a lead-in
-# ("can you", "need to"). Elsewhere it is often a noun: "the enable toggle".
-_ACTION = r"(?:^|[.;:,\n]\s*(?:[-*] )?|\b(?:and|also|then|please|you|to|should|must) )"
-
-FEATURE_PATTERNS = (
-    _ACTION + r"(?:add(?:s|ing)?|implement(?:s|ing)?|introduce|integrate|allow(?:s|ing)?|enable|reject"
-    r"|validate|let users)\b",
-    _CLAUSE + r"(?:show|display|send|support|export|import|create|build|develop)\b",
-    r"\b(?:build|create) (?:a|an|new)\b",
-    r"\bthem (?:(?:mot|cac) )?" + _VI_THING,
-    r"\b(?:tao|lam|xay dung|phat trien|bo sung)(?: them)?(?: mot)? " + _VI_THING,
-    r"\b(?:cho phep|tich hop)\b",
-    _CLAUSE + r"hien thi\b",
-)
-
-# Stripped of its accents "them" is an English word, so the bare verb only counts accented.
-ACCENTED_FEATURE_PATTERN = "\\bth\u00eam\\b"
-
-# A feature verb next to one of these may really be a PROJECT (data model or architecture).
-DOUBT_PATTERNS = (
-    r"\b(?:migrat\w+|schema|data model|architecture|microservices|multi-tenan(?:t|cy)|re-?write|kien truc|viet lai)\b",
-    r"\b(?:add|drop|remove)\b[^.]{0,30}\bcolumns?\b[^.]{0,30}\btable\b",
-    r"\bthem cot\b",
-)
-
-# Words that say a "fix" or "refactor" is not a small one.
-SCOPE_PATTERNS = (
-    r"\b(?:whole|entire|everything|toan bo)\b",
-    r"\ball (?:(?:of )?(?:the|our) )?(?:services|apps|modules)\b",
-)
-
-# A second clause with its own verb or want makes a request compound: the tier the
-# first clause suggests no longer covers it. A bare conjunction ("and its callers")
-# does not. Each language has its own verbs, so English "them" is not "th\u00eam".
-_LEAD_IN = r"(?:(?:also|then|please|we|i|you|it|they|should|must|to|can|will) )*"
-COMPOUND_PATTERNS = (
-    r"(?:\band\b|\balso\b|;|\bso(?: that)? it\b|\bthen\b|\bplus\b) *" + _LEAD_IN
-    + r"(?:add|implement|build|create|replace|remove|drop|turn|move|split|convert|support|make"
-    r"|change|rewrite|redesign|migrate|introduce|integrate|allow|enable|send|show|display|export"
-    r"|import|store|sell|handle|switch|want|need|would like)(?:s|es)?\b",
-    r"(?:\bva\b|\bdong thoi\b|\broi\b|;) *(?:(?:cung|toi|chung toi) )*"
-    r"(?:them|xoa|sua|thay|chuyen|tach|gop|lam|tao|xay|viet|doi|cho phep|tich hop|bo sung|muon|can"
-    r"|nang cap|cap nhat|hien thi|gui|ho tro|thiet ke|bien)\b",
-)
-
-# A "rename" or "refactor" whose result is a different shape is not a small one.
-RESTRUCTURE_PATTERN = (
-    r"\binto (?:a|an|its own|their own|separate|multiple|several|independent|distinct|different|smaller)\b"
-    r"|\btach\b[^.]{0,40}\bthanh\b"
-)
-
-# "Build a <thing>" is a confident feature only when the thing is a small unit.
-# The head noun decides: "page builder" is a builder, not a page.
-_BUILD_OBJECT = (
-    r"\b(?:build|create|develop|make)(?: me| us)? (?:a|an|our|new) (?:new )?(.+?)"
-    r"(?= (?:for|to|in|on|of|with|from|that|which|so|and|showing|using|when|where|by|as)\b|[.,;:]|$)"
-)
-SMALL_UNITS = frozenset((
-    "button endpoint screen page field test column table form dialog modal toggle filter "
-    "component function method helper script command flag option setting report notification "
-    "email webhook job hook route api dropdown checkbox tooltip banner menu tab card chart "
-    "widget icon link view query list"
-).split())
-
-# Where a request for a change can start: the whole request, a new sentence, or after
-# "please" / "can you". A question or an investigation that also asks for one is not
-# read-only, so "why does it crash? fix it" is left to the build rules.
-_ASKED = (r"(?:^|[.;?!\n]\s*|\b(?:please|pls|hay|giup|gium|(?:can|could|would|will) you) )"
-          r"(?:(?:please|also|then|just|and|luon) )*")
-# After a comma or a conjunction only "fix it" counts: "how to add and remove X" asks nothing.
-_THEN_FIX = r"(?:,\s*|\b(?:and|then|roi|va) )(?:(?:then|also|please) )*(?:fix|sua|khac phuc)\b"
-_CHANGE_VERB = (r"(?:fix|add|implement|build|create|change|update|rename|remove|replace|refactor|make"
-                r"|write|patch|introduce|integrate|bump|upgrade|migrate|rewrite|sua|doi|khac phuc"
-                r"|viet lai|tao)\b")
-CHANGE_REQUEST_PATTERN = _ASKED + _CHANGE_VERB + "|" + _THEN_FIX
-# Accented text only, like ACCENTED_FEATURE_PATTERN: unaccented "them" is English.
-ACCENTED_CHANGE_PATTERN = "(?:^|[.;?!\\n]\\s*|\\b(?:h\u00e3y|gi\u00fap|r\u1ed3i|v\u00e0) )th\u00eam\\b"
-
-_SENTENCE = r"(?:^|[.;:,?!\n]\s*)"
-# "sao luu" (back up) and "sao chep" (copy) open with the Vietnamese word for "why".
-_SAO = r"sao(?! (?:luu|chep)\b)"
-_QUESTION_LEAD = r"^(?:(?:hi|hey|hello|so|ok|okay|and|also)[,!]? +)*"
-QUESTION_PATTERNS = (
-    _QUESTION_LEAD + r"(?:why|how|what|which|where|who|does|is (?:it|there|this|that)|are there"
-    r"|do (?:we|you|i)|should (?:we|i)|when (?:is|does|do|did|will)|lam (?:sao|the nao)|co nen"
-    r"|the nao|cach nao|tai sao|vi sao|" + _SAO + r")\b",
-    r"\bco cach nao\b|\bis there (?:a|any) way\b",
-)
-# Asking for a cause, not merely asking something.
-WHY_PATTERNS = (
-    r"(?:" + _SENTENCE + r"|\b(?:tell me|explain|understand|know|check|see|and|so) )"
-    r"(?:why|how come|what(?:'s| is)? (?:causes?|causing|wrong|broke|breaks))\b",
-    r"\b(?:tai sao|vi sao)\b|^" + _SAO + r"\b",
-)
-FAILURE_PATTERN = (
-    r"\b(?:fail\w*|errors?|broken|breaks?|broke|crash\w*|bugs?|wrong|hang(?:s|ing)?|stuck"
-    r"|times? ?out|timed out|slow|flaky|exceptions?|does(?:n't| not) work|(?:not|stopped) working"
-    r"|do(?:es)? nothing|nothing happens|loi|hong|sap|treo|cham|khong chay|khong hoat dong|that bai)\b"
-)
-INVESTIGATE_PATTERNS = (
-    r"(?:" + _SENTENCE + r"|\b(?:please|pls|you|and|also|then|hay|giup|gium) )"
-    r"(?:investigate|diagnose|look into|dieu tra)\b",
-    r"\b(?:find|figure) out why\b|\bfind the root cause\b",
-    r"\btim(?: ra| hieu)? nguyen nhan\b|\btim hieu (?:tai|vi) sao\b",
-)
-
-# An operation is a git, deploy, data or server verb that opens the request AND takes a
-# git, deploy or data object: "merge uat into main", not "merge the two dropdowns".
-_OPERATION_LEAD = (r"^(?:(?:please|pls|now|ok|okay|then|just|hay|lam on|(?:can|could|would|will) you"
-                   r"|(?:giup|gium)(?: (?:toi|minh|em|anh))?)[,:]? +)*")
-# A following code noun turns the object into something to edit: "the database helper".
-_NOT_CODE = (r"(?!\s+(?:page|screen|button|list|view|form|component|dropdown|menu|template|selector"
-             r"|picker|dialog|helper|function|method|class|module|code|client|wrapper|column|field"
-             r"|script|job|pipeline|config\w*|file|step|workflow|logs?|notes?|seeds?)\b)")
-_ENVIRONMENT = r"(?:prod|production|staging|uat|dev|live)"
-# A branch name counts only where the phrase ends on it, so "merge the main and
-# sidebar menus" is not a merge of main.
-_BRANCH = (r"(?:(?:the|our|my) )?(?:branch )?(?:main|master|develop|dev|uat|staging|prod|production"
-           r"|release|origin(?:/[\w./-]+)?|(?:feat|fix|hotfix|release|chore)/[\w./-]+)"
-           r"(?=$|\s*[.,;!?]| (?:branch|into|onto|to|from|with|vao|now|first|please|roi"
-           r"|and (?:push|deploy|release|tag|delete))\b)")
-_GIT_THING = (r"(?:(?:the|this|that|these|my|our|all) )?(?:[\w/.#-]+ )??"
-              r"(?:branch(?:es)?|commits?|pr|mr|pull request|merge request)\b" + _NOT_CODE)
-_CHANGES = r"(?:it|this|that|these|them|everything|(?:(?:the|my|our) )?(?:latest|changes|code|work|fix|tag))"
-# Vietnamese puts the modifier after the noun: "nhanh hien tai" is "the current branch".
-# The modifiers are a closed list, so "nhanh else len dau ham" stays a code move.
-_VI_BRANCH = (r"(?:nhanh|branch)(?: (?:hien tai|nay|do|moi|dang lam|cua (?:toi|minh|em|anh)"
-              r"|main|master|develop|dev|uat|staging|[\w.-]+/[\w./-]+))?")
-_RUNNING_THING = r"(?:app|service|backend|frontend|site|website|api|server|build|main|uat|staging|prod|production)"
-
-OPERATION_PATTERNS = tuple(_OPERATION_LEAD + pattern for pattern in (
-    r"(?:merge|rebase|cherry-?pick|gop|tron)(?: (?:" + _GIT_THING + r"|#\d+|nhanh\b|" + _BRANCH + r")"
-    r"|[^.,;]{0,60}? (?:into|onto|vao) " + _BRANCH + r")",
-    r"(?:push|pull) (?:" + _GIT_THING + r"|(?:(?:" + _CHANGES + r"|" + _VI_BRANCH
-    + r") )?(?:(?:to|from|len) )?" + _BRANCH
-    + r"|" + _CHANGES + r" (?:to|from) (?:the )?(?:remote|github|gitlab)\b)",
-    r"day (?:(?:code|commit|" + _VI_BRANCH + r") )*len " + _BRANCH,
-    r"commit(?: and push\b| (?:(?:the|my|these|all|this) )?(?:changes?|files?|work|code)\b|$)",
-    r"(?:open|create|raise|make|tao|mo) (?:(?:a|an|the|mot) )?(?:draft )?"
-    r"(?:pr|mr|pull request|merge request)\b" + _NOT_CODE,
-    r"(?:deploy|redeploy|release|publish|ship|trien khai|phat hanh)(?: [\w./#-]+){0,4}?"
-    r" (?:to|on|len) (?:the )?(?:" + _ENVIRONMENT + r"|server)\b",
-    r"(?:deploy|redeploy) (?:(?:it|this)\b|(?:(?:the|our) )?(?:(?:latest|new) )?"
-    + _RUNNING_THING + r"\b" + _NOT_CODE + r")",
-    r"(?:release|publish|tag) (?:(?:the )?(?:version )?v?\d+\.\d+|the (?:release|package)\b" + _NOT_CODE + r")",
-    r"(?:roll ?back|revert) (?:" + _GIT_THING + r"|(?:(?:the|this|that|our) )?(?:(?:last|latest|previous) )?"
-    r"(?:deploy(?:ment)?|release|merge|migration|prod|production|staging)\b" + _NOT_CODE + r")",
-    r"(?:restart|reboot|khoi dong lai) (?:(?:the|our|a) )?(?:[\w-]+ )??"
-    r"(?:server|service|container|database|db|pod|cluster|worker|instance)s?\b" + _NOT_CODE,
-    r"(?:drop|truncate|wipe|delete|xoa)(?: (?:the|all|our|old|merged|stale))* (?:[\w-]+ )??"
-    r"(?:branch(?:es)?|tags?|database|db|nhanh)\b" + _NOT_CODE,
-    r"(?:back ?up|restore|sao luu|khoi phuc)\b[^.,;]{0,30}?"
-    r"\b(?:database|db|data|du lieu|snapshot|backup)\b" + _NOT_CODE,
-    r"(?:run|apply|chay) (?:(?:the|all|pending) )*(?:(?:database|db) )?migrations?\b" + _NOT_CODE,
-))
-# What, after the operation itself, asks for a file edit as well.
-ALSO_CHANGES_PATTERN = (r"(?:[.;,?!\n]\s*|\b(?:and|also|then|please|roi|va) )"
-                        r"(?:(?:then|also|please) )*" + _CHANGE_VERB)
-
-# A symptom report, or a part that brings its own infrastructure.
-FEATURE_DOUBT_PATTERNS = (
-    r"\b(?:does nothing|do nothing|nothing happens|does(?:n't| not) work|(?:not|stopped) working|is broken)\b",
-    r"\bits own (?:database|service|deployment)\b",
-)
-
-BACKEND_PATTERN = r"\b(?:apis?|endpoints?|s3|webhooks?|jobs?|database|postgres(?:ql)?|totp|auth|authentication|csv)\b"
-FRONTEND_PATTERN = r"\b(?:dialogs?|ui|tables?|screens?|buttons?|forms?|qr codes?|notifications?|profile)\b"
-
-
 def _strip_diacritics(text: str) -> str:
     decomposed = unicodedata.normalize("NFD", text.replace("\u0111", "d"))
     return "".join(c for c in decomposed if not unicodedata.combining(c))
@@ -427,15 +220,68 @@ class Signals(NamedTuple):
     restructure: bool
     symptom: bool
     unsized: bool
+    mixed: bool
 
 
-def _is_operation(text: str) -> bool:
-    for pattern in OPERATION_PATTERNS:
-        found = re.search(pattern, text)
-        if found:
-            # The "x" keeps a noun right after the object from reading as a new sentence.
-            return not re.search(ALSO_CHANGES_PATTERN, "x" + text[found.end():])
-    return False
+def _asks(text: str, accented: str) -> bool:
+    """The request opens as a question or an investigation, or holds one and opens no command."""
+    if re.search(_ASKS_LATE, re.split(_PART_BREAK, text, maxsplit=1)[0]):
+        return True
+    if re.search(_COMMAND, text) or re.search(r"^" + ACCENTED_FEATURE_PATTERN, accented):
+        return False
+    return (_matches((_ASKS, _ALSO_ASKS, r"\bwhy\b"), text)
+            or _matches(WHY_PATTERNS + QUESTION_PATTERNS + INVESTIGATE_PATTERNS, text))
+
+
+def _only_asks(text: str, accented: str) -> bool:
+    """Every part of a question is recognised as the question; what is not may ask for a change."""
+    for pattern, kept in ONE_QUESTION:
+        text = re.sub(pattern, kept, text)
+    if (_matches(ASKS_FOR_WORK_PATTERNS, re.sub(r"^" + _POLITE, "", text))
+            or re.search(_ACCENTED_ASK_FOR_WORK, accented)):
+        return False
+    first, new_sentence = True, False
+    for piece in re.split(r"(" + _QUESTION_BREAK + r")", text):
+        piece = piece.strip(" -*")
+        if not piece:
+            continue
+        if re.fullmatch(_PART_BREAK + r"|so|but|also|plus", piece):
+            new_sentence = new_sentence or not (piece == "," or piece == "&" or piece.isalpha())
+            continue
+        if not (_matches((_ASKS, _HARMLESS), piece)
+                or (first and _matches((_SYMPTOM, _VI_SUBJECT_WHY), piece))
+                or (not first and not new_sentence and re.search(_NOUN_PHRASE, piece))):
+            return False
+        first, new_sentence = False, False
+    return True
+
+
+def _opening_operation(text: str) -> Optional["re.Match[str]"]:
+    """The operation the request opens with, looked for in the opening part by itself too:
+    whether "push to origin" is one must not depend on what follows it."""
+    lead = re.match(_OPERATION_LEAD, text).end()
+    end = re.compile(_OPERATION_END).search(text, lead)
+    opening = text[:end.start()].rstrip() if end else text
+    return next(filter(None, (re.search(p, t) for t in (text, opening) for p in OPERATION_PATTERNS)), None)
+
+
+def _only_operates(text: str, found: "re.Match[str]") -> bool:
+    """Every part after the opening operation is recognised as part of it, or as another one."""
+    inside = re.split(_OPERATION_BREAK, found.group())[1:]
+    object_end, *others = re.split(_OPERATION_BREAK, text[found.end():])
+    if any(re.search(_NAMES_AN_EDIT, part) for part in (*inside, object_end)):
+        return False
+    parts = (part.strip(" -*") for part in others)
+    return all(_matches(OPERATION_PATTERNS + _STILL_THE_OPERATION, part) for part in parts if part)
+
+
+def _is_mixed_operation(text: str, accented: str) -> bool:
+    clauses = [c.strip() for c in re.split(_CLAUSE_BREAK, text) if c.strip()]
+    others = [c for c in clauses if not _matches(OPERATION_PATTERNS, c)]
+    if len(others) == len(clauses):
+        return False
+    return (any(re.search(_EDIT_CLAUSE, c) for c in others)
+            or bool(re.search(ACCENTED_CHANGE_PATTERN, accented)))
 
 
 def read_signals(prompt: str) -> Signals:
@@ -445,15 +291,19 @@ def read_signals(prompt: str) -> Signals:
     rest = text
     for pattern in QUICK_PATTERNS:
         rest = re.sub(pattern, " | ", rest)
-    asks_change = bool(re.search(CHANGE_REQUEST_PATTERN, text)
-                       or re.search(ACCENTED_CHANGE_PATTERN, accented))
+    asks = _asks(text, accented)
+    only_asks = asks and _only_asks(text, accented)
+    why_fails = only_asks and _matches(WHY_PATTERNS, text) and bool(re.search(FAILURE_PATTERN, text))
+    question = only_asks and _matches(QUESTION_PATTERNS, text)
+    investigate = only_asks and _matches(INVESTIGATE_PATTERNS, text)
+    opening = _opening_operation(text)
+    operation = not asks and opening is not None and _only_operates(text, opening)
 
     return Signals(
-        why_fails=(not asks_change and _matches(WHY_PATTERNS, text)
-                   and bool(re.search(FAILURE_PATTERN, text))),
-        question=not asks_change and _matches(QUESTION_PATTERNS, text),
-        operation=_is_operation(text),
-        investigate=not asks_change and _matches(INVESTIGATE_PATTERNS, text),
+        why_fails=why_fails,
+        question=question,
+        operation=operation,
+        investigate=investigate,
         quick=rest != text,
         project=_matches(PROJECT_PATTERNS, text),
         feature=(_matches(FEATURE_PATTERNS, rest)
@@ -464,6 +314,10 @@ def read_signals(prompt: str) -> Signals:
         restructure=bool(re.search(RESTRUCTURE_PATTERN, text)),
         symptom=_matches(FEATURE_DOUBT_PATTERNS, text),
         unsized=_builds_something_unsized(text),
+        # What opened as a question or an operation and is not only that defers before any tier.
+        mixed=((asks and not (why_fails or question or investigate))
+               or (opening is not None and not operation)
+               or _is_mixed_operation(text, accented)),
     )
 
 
@@ -494,8 +348,8 @@ RULES = (
     Rule("R04", lambda s: s.investigate, "DIAGNOSIS",
          "asks to investigate, with no fix asked",
          "investigate the memory growth in the worker"),
-    Rule("R05", lambda s: s.quick and (s.project or s.feature), "UNCLASSIFIED",
-         "both quick-fix and larger build signals",
+    Rule("R05", lambda s: s.mixed or (s.quick and (s.project or s.feature)), "UNCLASSIFIED",
+         "a question or an operation not recognised as only that, or quick-fix and larger build signals",
          "fix logout crash and add audit log", "which part sets the tier"),
     Rule("R06", lambda s: s.quick and (s.doubt or s.larger or s.restructure), "UNCLASSIFIED",
          "quick-fix words, but the scope or architecture named is larger",

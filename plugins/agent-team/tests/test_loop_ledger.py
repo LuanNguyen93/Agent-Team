@@ -48,10 +48,11 @@ ORDER_CASES = [
     ("L2", "gate", "still-failing", "no", 3, 2),
     ("L3", "consider", "still-failing", "yes", 3, 2),
     ("L5", "should-fix", "new", "yes", 3, 0),
-    ("L6", "gate", "still-failing", "yes", 3, 0),
+    ("L6", "gate", "still-failing", "yes", 3, 2),
     ("L6", "blocking", "relitigated", "yes", 1, 2),
     ("L7", "gate", "relitigated", "yes", 1, 1),
     ("L8", "gate", "new", "yes", 0, 0),
+    ("L8", "gate", "still-failing", "yes", 3, 0),
 ]
 
 
@@ -164,6 +165,22 @@ class RowTest(unittest.TestCase):
             with self.subTest(novelty=novelty):
                 row = self.decide("blocking", novelty, "yes", 1, 0)
                 self.assertEqual((row.id, row.outcome), ("L9", "FIX"))
+
+    def test_the_pass_budget_does_not_apply_to_a_gate_failure(self):
+        for passes, attempts in ((3, 0), (3, 1), (9, 0)):
+            with self.subTest(passes=passes, attempts=attempts):
+                row = self.decide("gate", "new", "yes", passes, attempts)
+                self.assertEqual((row.id, row.outcome), ("L8", "DEBUG"))
+
+    def test_a_gate_failure_still_has_the_attempt_budget(self):
+        for passes in (0, 3):
+            with self.subTest(passes=passes):
+                row = self.decide("gate", "new", "yes", passes, 2)
+                self.assertEqual((row.id, row.outcome), ("L6", "ESCALATE"))
+
+    def test_the_pass_budget_still_stops_a_blocking_finding(self):
+        row = self.decide("blocking", "new", "yes", 3, 0)
+        self.assertEqual((row.id, row.outcome), ("L6", "ESCALATE"))
 
     def test_relitigated_after_one_attempt_still_escalates(self):
         row = self.decide("blocking", "relitigated", "yes", 1, 1)

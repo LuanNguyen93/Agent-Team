@@ -337,5 +337,24 @@ class TestFastRouterOffline(unittest.TestCase):
         self.assertIn("[kind/offline:R08; unknown: none]", proc.stdout)
 
 
+    def test_cli_runs_from_another_directory(self):
+        script_path = os.path.join(ROOT, "scripts", "fast_router.py")
+        with tempfile.TemporaryDirectory() as cwd:
+            # -I keeps the script's folder off sys.path: the script must find its own modules.
+            proc = subprocess.run(
+                [sys.executable, "-I", script_path, "--offline", "--format", "line", "Fix typo in README"],
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[kind/offline:R08; unknown: none]", proc.stdout)
+
+    def test_router_files_stay_within_the_line_limit(self):
+        for name in ("fast_router.py", "fast_router_patterns.py"):
+            with self.subTest(file=name):
+                with open(os.path.join(ROOT, "scripts", name), encoding="utf-8") as fh:
+                    self.assertLessEqual(len(fh.readlines()), 800)
+
 if __name__ == "__main__":
     unittest.main()

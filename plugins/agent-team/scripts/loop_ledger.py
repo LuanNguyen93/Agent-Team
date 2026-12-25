@@ -59,8 +59,10 @@ ROWS = (
         "FIX", "should-fix: one attempt, re-run the gates, it buys no new pass"),
     Row("L5", lambda f: f.severity == "should-fix",
         "ACCEPT", "should-fix with no attempt left: list it as noted"),
-    Row("L6", lambda f: f.passes >= PASS_BUDGET or f.attempts >= ATTEMPT_BUDGET,
-        "ESCALATE", "review or fix budget spent: stop and ask the user"),
+    # A gate failure is not a review finding, so review passes do not count against it.
+    Row("L6", lambda f: ((f.severity != "gate" and f.passes >= PASS_BUDGET)
+                         or f.attempts >= ATTEMPT_BUDGET),
+        "ESCALATE", "fix budget, or review budget for a finding, spent: stop and ask the user"),
     Row("L7", lambda f: f.novelty == "relitigated" and f.attempts >= 1,
         "ESCALATE", "re-litigated after a fix attempt: stop and ask the user"),
     Row("L8", lambda f: (f.severity == "gate" or f.novelty == "still-failing"

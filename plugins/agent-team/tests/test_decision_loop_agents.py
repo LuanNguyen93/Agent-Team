@@ -50,8 +50,9 @@ class Reviewer(unittest.TestCase):
         self.assertIn("no other label", body)
         self.assertNotRegex(read("reviewer"), r"\b(MINOR|NIT)\b")
 
-    def test_a_blocking_finding_says_whether_it_was_verified(self):
+    def test_a_finding_that_can_be_fixed_says_whether_it_was_verified(self):
         body = section("reviewer", "Severity")
+        self.assertIn("On each Blocking and Should fix finding", body)
         self.assertIn("`verified: yes`", body)
         self.assertIn("`verified: no`", body)
 
@@ -81,6 +82,16 @@ class Debugger(unittest.TestCase):
         self.assertIn("`loop/` line", body)
         self.assertIn("say so under `Open:`", body)
 
+    def test_a_fix_that_changes_more_than_the_defect_is_asked_or_decided(self):
+        body = flat(read("debugger"))
+        for phrase in ("A choice the brief does not settle goes through", '"Ask or decide"',
+                       DECISIONS_REF, "under `Decisions:`", "a subagent cannot ask",
+                       "question block under `Open:`"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, body)
+        # A paraphrase of some rows reads as the whole list.
+        self.assertNotIn("drop data", body)
+
 
 class Implementers(unittest.TestCase):
     def test_a_fix_brief_carries_the_loop_line(self):
@@ -104,12 +115,13 @@ class Implementers(unittest.TestCase):
 
 
 class Planner(unittest.TestCase):
-    def test_an_outward_or_costly_choice_is_a_question(self):
+    def test_every_ask_outcome_is_a_question(self):
         duties = section("planner", "What you do")
-        for phrase in ("A1-A3", "hard to undo", "reaches outside the repository",
-                       "costs money", "question shape", DECISIONS_REF):
+        for phrase in ("any `ASK` outcome", "A1-A5", "question shape", DECISIONS_REF):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, duties)
+        # A paraphrase of some rows reads as the whole list.
+        self.assertNotIn("costs money", duties)
 
     def test_a_structural_decision_goes_to_the_architect(self):
         duties = section("planner", "What you do")

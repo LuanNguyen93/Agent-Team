@@ -46,7 +46,7 @@ not settle.
 | A1 | Is it hard to undo: data lost or rewritten, something published, released or sent, a contract consumers rely on? | `ASK` | `ASK` |
 | A2 | Does it reach outside this repository and session: a live branch, a message, a third-party account, an upload? | `ASK` | `ASK` |
 | A3 | Does it cost money, or add a paid or new external dependency? | `ASK` | `ASK` |
-| A4 | Would it do more, less or other than what was asked? | `ASK` | `DECIDE` the narrower reversible reading, list it under `Open:` |
+| A4 | Would it do more, less or other than what was asked? | `ASK` | go to A5; unless it says `ASK`, take the narrower reversible reading and list it under `Open:` |
 | A5 | Does it contradict a stated requirement, instruction or accepted ADR? | `ASK` | `DECIDE` the narrower reversible reading, list it under `Open:` |
 | A6 | default: all of the above are no | `DECIDE` | - |
 
@@ -114,11 +114,14 @@ dispatches per finding.
 | L3 | severity is Consider | `ACCEPT` |
 | L4 | Should fix, 0 attempts and fewer than 3 passes | `FIX` once, re-run the gates; it alone buys no new pass |
 | L5 | any other Should fix | `ACCEPT` |
-| L6 | 3 or more passes, or 2 or more attempts | `ESCALATE` |
+| L6 | a review finding with 3 or more passes, or anything with 2 or more attempts | `ESCALATE` |
 | L7 | `RE-LITIGATED` with 1 or more attempts | `ESCALATE` |
 | L8 | a gate failure, `STILL-FAILING`, or a Blocking finding already attempted once | `DEBUG` |
 | L9 | Blocking with 0 attempts | `FIX` |
-| L10 | default: anything else | `ESCALATE` |
+| L10 | default: anything else (kept as the default for a hand-applied table; the script never reaches it) | `ESCALATE` |
+
+The pass budget counts review rounds, so it does not apply to a gate failure: a
+gate failure is not a review finding.
 
 The only severities are Blocking, Should fix, Consider, Boundary and gate (a
 failed gate). Anything else, "MINOR" for one, is rejected by the script: have
@@ -126,15 +129,17 @@ the reviewer restate it once.
 
 `scripts/loop_ledger.py` counts on disk, so the counts survive a new session:
 
-```bash
-L="${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py"
-python3 "$L" start "<story>"                      # once per story
-python3 "$L" pass "<story>"                       # after each round of review
-python3 "$L" next "<story>" "<file>#<mechanism>" --severity blocking|should-fix|consider|boundary|gate \
-  --novelty new|relitigated|still-failing --verified yes|no   # before any fix dispatch
-python3 "$L" attempt "<story>" "<file>#<mechanism>" --by <agent>   # as you dispatch it
-python3 "$L" show "<story>"
-```
+- `start`: once per story.
+- `pass`: after each round of review.
+- `next`: before any fix dispatch; takes the finding id, its severity and
+  novelty, and whether it is verified.
+- `attempt`: as you dispatch the fix, naming the agent.
+- `show`: the counts so far.
+
+The runnable command lines are in `workflow-router` -> "Bound the review/debug
+cycle". With only this file at hand: the script is `scripts/loop_ledger.py` in
+the plugin root, the folder that holds `skills/` (three directories above this
+file).
 
 `next` prints the outcome line. Paste it into the fix brief and into any later
 `reviewer` brief:
@@ -143,7 +148,10 @@ python3 "$L" show "<story>"
 `FIX` — blocking finding, not yet attempted [loop/L9; saw: passes=1 attempts=0 seq=3; unknown: none]
 ```
 
-State the script cannot read (exit 2) is absent, not zero. Run `start` and
-replay with `pass` and `attempt` what the reports show; if they do not show it,
-`ESCALATE`. Where the script does not exist, write `loop: script absent`, apply
-the table by hand and label the counts `[assumed]`.
+State the script cannot read is absent, not zero: it prints
+`absent (never started)` or `corrupt`. Only then run `start` and replay with
+`pass` and `attempt` what the reports show; if they do not show it, `ESCALATE`.
+Any other exit 2 (a rejected argument, `not locked, try again`) is a command
+that failed: fix it or run it again, and replay nothing, or the counts double.
+`loop: script absent` applies only when no file exists at that path, not when a
+command failed; then apply the table by hand and label the counts `[assumed]`.

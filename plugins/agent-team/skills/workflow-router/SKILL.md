@@ -82,7 +82,7 @@ Send each decision to the smallest tier that can answer it truthfully:
 | Driving the running app, stub-vs-real wire checks, acceptance criteria one by one | `sonnet` | `qa-verifier` |
 | Scope & file-length boundary checks | Deterministic (`0` tokens) | hook kernel (file-length and tier guards), `.agent-team.json` |
 | Feature planning, contract authoring, TDD implementation, code review | `sonnet` / `inherit` (**Gemini 4 Hydrogen** `medium`/`high`) | `planner`, `implementer`, `backend-implementer`, `frontend-implementer`, `reviewer` |
-| Deep causal RCA (after Strike 2) & system architecture trade-offs | `opus` / `pro` (or **Hydrogen `xhigh`**) | `debugger`, `architect` |
+| Deep causal RCA (gate failure, failed fix) & system architecture trade-offs | `opus` / `pro` (or **Hydrogen `xhigh`**) | `debugger`, `architect` |
 
 ## Route
 
@@ -252,19 +252,27 @@ Both counters belong to the current story/feature. A new finding surfacing in
 pass 2 still spends pass 2's budget — it does not reset the counters or buy a
 new set of 3.
 
-**Before any fix dispatch** run
-`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" next ...` and paste its
-line into the brief. The commands and rows (L1-L10) are in `handoff-contract` →
-`references/decisions.md`, as is what makes a finding **NEW**, **RE-LITIGATED**
-or **STILL-FAILING**. `reviewer` marks which, from its second pass.
+**Before any fix dispatch** run `next` and paste its line into the brief:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" start "<story>"   # once per story
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" pass "<story>"    # after each review round
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" next "<story>" "<file>#<mechanism>" --severity blocking|should-fix|consider|boundary|gate --novelty new|relitigated|still-failing --verified yes|no
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" attempt "<story>" "<file>#<mechanism>" --by <agent>   # as you dispatch
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" show "<story>"
+```
+
+The rows (L1-L10) are in `handoff-contract` → `references/decisions.md`, as is
+what makes a finding **NEW**, **RE-LITIGATED** or **STILL-FAILING**.
+`reviewer` marks which, from its second pass.
 
 ### Escalation message
 
-When either budget is exhausted, stop the loop and hand the user exactly this
-shape:
+When either budget is exhausted, or row L7 fires, stop the loop and hand the user exactly this
+shape. A gate failure is not subject to the pass budget (rows L6, L8).
 
-> **Loop budget hit — [per-finding | per-feature] — <story/feature name>**
-> Finding: `<file:line>` — <one-line description>
+> **Loop budget hit — [per-finding | per-feature | re-litigated] — <story/feature name>**
+> Finding: `<file>#<mechanism>` at `<file:line>` — <one-line description>
 > Attempts: <n> (<agent>, <agent>, ...) across <n> reviewer passes
 > Latest reviewer verdict: <the still-blocking finding, one line, with evidence>
 > Options: (a) accept as a known limitation, (b) supply the missing decision or

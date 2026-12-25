@@ -12,6 +12,8 @@ SPLIT = ("skills", "workflow-router", "references", "split.md")
 DECISIONS = ("skills", "handoff-contract", "references", "decisions.md")
 CONTRACTS = ("skills", "handoff-contract", "references", "role-contracts.md")
 GAUNTLET = ("skills", "quality-gates", "references", "gauntlet.md")
+REPORTING = ("skills", "handoff-contract", "references", "report-discipline.md")
+CONTEXT = ("skills", "context-discipline", "SKILL.md")
 
 # `wc -l` of workflow-router/SKILL.md on the base commit c4eecc9.
 BASE_ROUTER_LINES = 338
@@ -75,6 +77,12 @@ class Tables(unittest.TestCase):
         self.check(ask, "A", 6, ("ASK", "DECIDE"))
         self.assertIn("unknown", ask)
 
+    def test_an_unknown_scope_change_still_meets_the_next_question(self):
+        ask = section(read(*DECISIONS), "Ask or decide")
+        unknown = dict(rows(ask, "A"))["A4"].split("|")[-1]
+        self.assertIn("go to A5", unknown)
+        self.assertIn("`Open:`", unknown)
+
     def test_adr_table(self):
         adr = section(read(*DECISIONS), "ADR or not")
         self.check(adr, "D", 4, ("ADR",))
@@ -88,10 +96,40 @@ class Tables(unittest.TestCase):
         for label in ("`NEW`", "`RE-LITIGATED`", "`STILL-FAILING`"):
             self.assertIn(label, loop)
 
+    def test_the_pass_budget_covers_review_findings_only(self):
+        loop = section(read(*DECISIONS), "After a review or gate failure")
+        found = dict(rows(loop, "L"))
+        self.assertIn("a review finding with 3 or more passes, "
+                      "or anything with 2 or more attempts", found["L6"])
+        self.assertIn("`ESCALATE`", found["L6"])
+        self.assertIn("a gate failure", found["L8"])
+        self.assertIn("hand-applied table", flat(loop))
+
     def test_absent_state_is_not_zero(self):
         loop = flat(section(read(*DECISIONS), "After a review or gate failure"))
         self.assertIn("absent, not zero", loop)
         self.assertIn("script absent", loop)
+        self.assertIn("only when no file exists at that path", loop)
+        self.assertIn("not when a command failed", loop)
+
+    def test_only_absent_or_corrupt_state_is_replayed(self):
+        # Exit 2 also means a rejected argument or a busy lock, and replaying
+        # onto a healthy ledger doubles the counts.
+        loop = flat(section(read(*DECISIONS), "After a review or gate failure"))
+        script = read("scripts", "loop_ledger.py")
+        for message in ("absent (never started)", "corrupt", "not locked, try again"):
+            with self.subTest(message=message):
+                self.assertIn(message, script)
+                self.assertIn("`%s" % message, loop)
+        self.assertIn("Any other exit 2", loop)
+        self.assertIn("replay nothing", loop)
+        self.assertNotIn("(exit 2)", loop)
+
+    def test_the_reference_names_no_variable_that_nothing_substitutes(self):
+        text = read(*DECISIONS)
+        self.assertNotIn("CLAUDE_PLUGIN_ROOT", text)
+        self.assertIn('"Bound the review/debug cycle"', flat(text))
+        self.assertIn("the folder that holds `skills/`", flat(text))
 
     def test_no_numeric_confidence(self):
         for path in (ROUTER, DECISIONS):
@@ -149,8 +187,74 @@ class Router(unittest.TestCase):
                        "references/decisions.md", "Loop budget hit"):
             self.assertIn(phrase, loop)
 
+    def test_skill_carries_the_runnable_ledger_commands(self):
+        loop = section(read(*ROUTER), "Bound the review/debug cycle")
+        block = re.search(r"(?ms)^```bash\n(.*?)^```", loop)
+        self.assertIsNotNone(block, "no command block in the loop section")
+        lines = block.group(1).splitlines()
+        # Every line stands alone: shell variables do not survive between calls.
+        script = 'python3 "${CLAUDE_PLUGIN_ROOT}/scripts/loop_ledger.py" '
+        for line in lines:
+            self.assertTrue(line.startswith(script), line)
+        self.assertEqual(["start", "pass", "next", "attempt", "show"],
+                         [line[len(script):].split()[0] for line in lines])
+
+    def test_rca_row_no_longer_waits_for_a_second_strike(self):
+        self.assertNotIn("Strike 2", read(*ROUTER))
+
+    def test_escalation_names_the_finding_by_id_and_line(self):
+        self.assertRegex(read(*ROUTER),
+                         r"(?m)^> Finding: `<file>#<mechanism>`.*`<file:line>`")
+
+    def test_escalation_header_has_a_value_for_a_relitigated_finding(self):
+        self.assertIn("> **Loop budget hit \u2014 [per-finding | per-feature | re-litigated] "
+                      "\u2014 <story/feature name>**", read(*ROUTER))
+
+    def test_a_gate_failure_is_outside_the_pass_budget(self):
+        loop = flat(section(read(*ROUTER), "Bound the review/debug cycle"))
+        self.assertIn("A gate failure is not subject to the pass budget", loop)
+
+    def test_the_top_tier_debugger_dispatch_matches_the_loop_table(self):
+        text = flat(read(*CONTEXT))
+        self.assertNotIn("Two-Strike", text)
+        self.assertNotIn("Strike-2", text)
+        self.assertIn("`debugger` on a gate failure or a fix that did not hold", text)
+
     def test_role_contracts_points_to_the_decision_tables(self):
         self.assertIn("`decisions.md`", read(*CONTRACTS))
+
+
+class ReportShapes(unittest.TestCase):
+    """Agents drop a field their report shape does not list."""
+
+    def shape(self, heading):
+        return section(read(*CONTRACTS), heading).split("```")[1]
+
+    def test_implementer_and_debugger_report_their_decisions(self):
+        for heading in ("implementer (or either split implementer) \u2192 qa-verifier, reviewer",
+                        "debugger \u2192 user"):
+            with self.subTest(shape=heading):
+                self.assertRegex(self.shape(heading), r"(?m)^Decisions: .*`DECIDE`.*none")
+
+    def test_implementer_copies_the_loop_line_instead_of_counting(self):
+        shape = self.shape("implementer (or either split implementer) \u2192 qa-verifier, reviewer")
+        self.assertNotIn("Strike count", shape)
+        self.assertRegex(shape, r"(?m)^Loop line: .*`loop/` line.*`no loop line in brief`")
+
+    def test_report_discipline_agrees_with_the_loop_line(self):
+        rule = flat(section(read(*REPORTING),
+                            "Executive Human-Control & Radical Honesty Dashboard"))
+        self.assertNotIn("Strike count", rule)
+        for phrase in ("Failed-Hypothesis Ledger", "`Loop line:`", "`role-contracts.md`"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, rule)
+
+    def test_each_reviewer_finding_carries_what_the_ledger_asks(self):
+        shape = flat(self.shape("reviewer \u2192 user"))
+        for phrase in ("`<file>#<mechanism>`", "NEW / RE-LITIGATED / STILL-FAILING",
+                       "second pass", "verified: yes|no"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, shape)
 
 
 if __name__ == "__main__":
