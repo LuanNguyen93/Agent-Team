@@ -55,15 +55,15 @@ Set up the agent team for this project.
 ```json
 {
   "scope": {
-    "owns": ["src/Api/**", "src/Domain/**"],
-    "reads": ["web/src/api/**"],
-    "excludes": ["web/**"]
+    "owns": ["web/**"],
+    "reads": ["src/Api/**"],
+    "excludes": ["src/Domain/**"]
   },
-  "surfaces": { "ui": false },
+  "surfaces": { "ui": true, "minWidth": 320 },
   "integrationBranch": "uat",
-  "gates": ["dotnet build --nologo", "dotnet test --nologo --no-build"],
+  "gates": ["cd web && npm run typecheck", "cd web && npm test"],
   "shared": [
-    { "path": "src/Domain/Common/", "holds": "result type, guard clauses, error codes" },
+    { "path": "web/src/components/ui/", "holds": "buttons, inputs, dialogs" },
     { "path": "web/src/api/", "holds": "typed client for the server endpoints" }
   ]
 }
@@ -72,7 +72,12 @@ Set up the agent team for this project.
 `surfaces.ui` records whether the owned scope has a user-facing UI;
 `session-routing.sh` reads it to tell the session which UI-only agents and
 skills are out of play. Set it explicitly, because an absent key is read as
-"unknown", not "no UI".
+"unknown", not "no UI". A scope without a UI writes `{ "ui": false }`.
+
+`surfaces.minWidth` is the narrowest width the UI must hold, in CSS px or dp
+(`ui-layout`); leave it out without a UI. Take it from the project's own tests or
+design, such as the smallest viewport a layout test uses; when nothing says,
+write 320.
 
 `integrationBranch` is the branch work starts from and pull requests target.
 Set it only when that is not `develop` or the remote default branch; `worktree.sh`

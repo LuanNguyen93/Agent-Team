@@ -100,7 +100,7 @@ fi
 # silent because none of them contain this literal.
 if [ -n "$ROOT" ] && [ -f "$ROOT/.agent-team.json" ] && grep -Eq '"ui"[[:space:]]*:[[:space:]]*false' "$ROOT/.agent-team.json" 2>/dev/null; then
   MSG="$MSG
-no UI surface in this project - ux-designer, frontend-implementer, design-intelligence, react-performance, browser-verify are not in play"
+no UI surface in this project - ux-designer, frontend-implementer, design-intelligence, ui-layout, react-performance, browser-verify are not in play"
 fi
 
 [ -z "$WARNING" ] || MSG="$MSG

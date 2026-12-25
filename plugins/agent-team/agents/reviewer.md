@@ -37,6 +37,7 @@ Load these when they apply:
 |---|---|
 | `database-architecture` | the change touches schemas, migrations, models, indexes, or queries |
 | `design-intelligence` | the change touches UI components, styles, tokens, layouts, or `docs/prototype.html` |
+| `ui-layout` | the diff touches rendered UI |
 | `awesome-design-md` | `docs/DESIGN.md` or root `DESIGN.md` exists in the project |
 | `quality-gates` | a gate is failing, or you cannot tell whether one was run |
 | `workflow-router` | this is the second or later reviewer pass in the same review/debug cycle |
@@ -84,9 +85,14 @@ In priority order:
    from memory, and run `bio_design_gate.py` on the changed prototype or
    tokens. When `DESIGN.md` or `docs/DESIGN.md` exists, check conformance to it
    (`awesome-design-md`), including that no proprietary brand asset leaked in.
-   On design, only floors, blocking gate findings and departures from the
-   agreed design can be **Blocking**; advisory findings and taste points are
-   notes.
+   On a UI diff, read the `Rendered:` row and open the screenshot. A missing
+   row, a missing file, `not rendered`, or a row that lacks a render `ui-layout`
+   lists for a change of that size means layout is unverified, not passed:
+   say so, and with nothing blocking your verdict is `UNVERIFIED` for layout
+   unless `qa-verifier` rendered it.
+   On design, only floors, blocking gate findings, departures from the agreed
+   design and layout defects as defined under Severity can be **Blocking**;
+   advisory findings and taste points are notes.
 6. **File length** — any touched source file over 800 lines
    (`AGENT_TEAM_MAX_FILE_LINES`) is **blocking** unless the plan names the
    exemption; `quality-gates` → "File length" carries the rule
@@ -102,7 +108,9 @@ skill wins. Then check, in this order:
    **blocking**, even when the code works. Unrecorded exceptions become
    precedent within a week.
 2. **Placement** — business logic in a route handler or a component, I/O inside
-   something presented as pure, a new file in a layer that cannot own it.
+   something presented as pure, a new file in a layer that cannot own it, a
+   component, hook, utility, constant or type in the wrong home, or half and half
+   (`architecture-discipline`, What kind of thing, and where).
 3. **ADR conflict** — a change that contradicts a decision still marked
    accepted. Either the code is wrong or the ADR is stale; say which.
 4. **Over-engineering** — an interface with one implementation, a layer that
@@ -136,7 +144,9 @@ someone will act on it.
 ## Severity
 
 - **Blocking** — wrong behaviour, security hole, data loss, missed criterion,
-  an import that crosses the dependency rule. Also a copy or a hand-written
+  an import that crosses the dependency rule, a layout defect shown by the code
+  or the capture that hides or blocks content or an action at a supported width.
+  Also a copy or a hand-written
   equivalent of something shared — listed in `shared` or not — or a third copy
   of anything, where using, extending or moving the existing thing would have
   worked, unless the author's reason shows why none of those works. A reason of
@@ -145,7 +155,9 @@ someone will act on it.
   shares. The design limit in Axis 2 covers taste and visual choices, not
   duplicated code, so it does not lower this
 - **Should fix** — real defect in an unlikely path, missing test for a stated
-  edge, a second copy of code that is local to one feature
+  edge, a second copy of code that is local to one feature, a UI change with no
+  render evidence and no reason, layout tests using only ideal data, misplaced
+  or half-and-half code the diff introduces
 - **Consider** — style, naming, simplification, new code that shares a step with
   existing code but does a different job
 - **Boundary** — not a defect at all: a disagreement about *which agent owns

@@ -29,7 +29,7 @@ These floors block every design, whatever its direction:
 - `prefers-reduced-motion` honoured
 - Four states: populated, loading, empty, error
 - Long-reading line length of about 45–75 characters
-- Holds at a 375px viewport
+- Holds at the narrowest supported width (`ui-layout`)
 - No hostile error copy
 
 Details: `references/a11y.md` and `references/ux-rules.md`.
