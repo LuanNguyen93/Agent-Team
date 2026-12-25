@@ -132,13 +132,13 @@ skip `analyst` and go straight to `planner`.
 1. `analyst` → `docs/brief.md`
 2. `pm` → `docs/prd.md` + `docs/stories/*.md`
 3. `architect` → `docs/architecture.md`, ADRs, diagrams
-4. `ux-designer` → `docs/tokens.json`, `docs/design-system.md`, `docs/ui-spec.md`, AND the clickable bio-adaptive prototype `docs/prototype.html` (skip if no UI)
-5. **Human Prototype Gate (when UI exists)**: Present `docs/prototype.html` (with its 4 interactive UX states and 3 circadian ambient modes verified via `bio_design_gate.py`) for human visual review before writing production frontend code.
+4. `ux-designer` (skip if no UI). A new visual direction takes two passes: pass 1 → per-direction tokens in `docs/directions/` and `docs/prototype.html`; pass 2, after step 5 → `docs/tokens.json`, `docs/design-system.md`, `docs/ui-spec.md`. With existing UI to conform to: one pass, one direction, no prototype and no step 5.
+5. **A person chooses (new visual direction only)**: a person chooses a direction from `docs/prototype.html`, before pass 2 and before any production frontend code.
 6. Then per story: `planner` → implementation (step 3 of FEATURE — the
    `Parallel safe:` check applies per story) → `reviewer`, plus `qa-verifier`
    under the same runnable-surface condition as FEATURE step 4
 
-Get the user's sign-off after step 2 before spending tokens on steps 3-4, and after step 4 (`docs/prototype.html`) when a UI surface exists. A PRD built on a misunderstood brief — or production React code built on an unreviewed markdown UI spec — wastes the entire downstream budget.
+Get the user's sign-off after step 2 before spending tokens on steps 3-4, and on the direction (step 5) before `ux-designer`'s second pass when a UI surface exists. A PRD built on a misunderstood brief — or production React code built on an unreviewed markdown UI spec — wastes the entire downstream budget.
 
 ## Split the implementation when it spans both surfaces
 

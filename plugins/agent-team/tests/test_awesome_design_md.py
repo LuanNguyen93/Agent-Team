@@ -15,6 +15,23 @@ def read_file(rel_path):
         return fh.read()
 
 
+DESIGN_MD_SCRIPT = os.path.join(ROOT, "skills", "awesome-design-md", "scripts", "design_md.py")
+COLOUR_ROLES = (
+    "bg", "surface", "border", "border-input", "text", "text-muted",
+    "accent", "on-accent", "danger", "success",
+)
+
+
+def read_scaffold(directory):
+    out_path = os.path.join(directory, "docs", "DESIGN.md")
+    subprocess.run(
+        [sys.executable, DESIGN_MD_SCRIPT, "init", "stripe", "--out", out_path],
+        capture_output=True, text=True, check=True,
+    )
+    with open(out_path, encoding="utf-8") as fh:
+        return fh.read()
+
+
 class TestAwesomeDesignMd(unittest.TestCase):
     def test_skill_markdown_and_frontmatter(self):
         skill_path = os.path.join(ROOT, "skills", "awesome-design-md", "SKILL.md")
@@ -99,7 +116,6 @@ class TestAwesomeDesignMd(unittest.TestCase):
                     sys.executable, script, "init", "stripe",
                     "--out", out_path,
                     "--project-name", "Acme Ledger",
-                    "--archetype", "monolithic-precision",
                 ],
                 capture_output=True, text=True, check=False,
             )
@@ -108,58 +124,116 @@ class TestAwesomeDesignMd(unittest.TestCase):
             with open(out_path, encoding="utf-8") as fh:
                 content = fh.read()
             self.assertIn("Acme Ledger", content)
-            self.assertIn("monolithic-precision", content)
-            self.assertRegex(content.lower(), r"clean-room|bio-adaptive|halation")
+            self.assertIn("clean-room", content.lower())
+            self.assertIn("Point of view", content)
+            for recipe in ("7:5", "70%", "archetype"):
+                self.assertNotIn(recipe, content.lower())
+
+    def test_design_md_cli_init_leaves_colours_to_the_project(self):
+        mod = load("skills/awesome-design-md/scripts", "design_md")
+        with open(mod.resolve_brand("stripe")["path"], encoding="utf-8") as fh:
+            reference_colours = mod.extract_tokens_from_text(fh.read())
+        self.assertTrue(reference_colours)
+        with tempfile.TemporaryDirectory() as tmp:
+            content = read_scaffold(tmp)
+        self.assertNotRegex(content, r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
+        for role in COLOUR_ROLES:
+            self.assertRegex(content, re.compile(rf'^  {role}: ""$', re.M))
+        self.assertIn("from the subject", content)
+
+    def test_design_md_cli_audit_reports_unfilled_colours(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            content = read_scaffold(tmp)
+            path = os.path.join(tmp, "docs", "DESIGN.md")
+
+            def run(command, *extra):
+                return subprocess.run(
+                    [sys.executable, DESIGN_MD_SCRIPT, command, path, *extra],
+                    capture_output=True, text=True, check=False,
+                )
+
+            extracted = run("extract-tokens")
+            self.assertEqual(extracted.returncode, 0, extracted.stderr)
+            self.assertEqual(json.loads(extracted.stdout), {})
+
+            res = run("audit", "--json")
+            self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+            errors = " ".join(json.loads(res.stdout)["errors"])
+            self.assertIn("not filled in", errors)
+            for role in COLOUR_ROLES:
+                self.assertIn(role, errors)
+
+            # One role left with only a comment is still unfilled.
+            for role in COLOUR_ROLES:
+                value = "# to choose" if role == "danger" else '"#000000"'
+                if role in ("bg", "surface"):
+                    value = "#ffffff"
+                content = content.replace(f'  {role}: ""', f"  {role}: {value}")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(content)
+            res = run("audit", "--json")
+            self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+            self.assertEqual(
+                json.loads(res.stdout)["errors"], ["Colours not filled in: danger"]
+            )
+
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(content.replace("# to choose", '"#000000"'))
+            res = run("audit")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+            # A key that only groups nested colours is not an empty role.
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write('---\ncolors:\n  brand:\n    primary: "#000000"\n---\n')
+            res = run("audit")
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
     def test_design_md_cli_audit_and_extract_tokens(self):
         mod = load("skills/awesome-design-md/scripts", "design_md")
         script = os.path.join(ROOT, "skills", "awesome-design-md", "scripts", "design_md.py")
 
-        with tempfile.TemporaryDirectory() as tmp:
-            bad_md = os.path.join(tmp, "bad_DESIGN.md")
-            with open(bad_md, "w", encoding="utf-8") as fh:
+        def audit(path):
+            return subprocess.run(
+                [sys.executable, script, "audit", path, "--json"],
+                capture_output=True, text=True, check=False,
+            )
+
+        def design_md(directory, name, ink):
+            path = os.path.join(directory, f"{name}_DESIGN.md")
+            with open(path, "w", encoding="utf-8") as fh:
                 fh.write(
                     "---\n"
-                    "name: bad-demo\n"
+                    f"name: {name}-demo\n"
                     "colors:\n"
-                    "  ink: \"#000000\"\n"
+                    f"  ink: \"{ink}\"\n"
                     "  canvas: \"#ffffff\"\n"
-                    "  primary: \"#5e6ad2\"\n"
                     "---\n"
-                    "# Bad Demo\n"
+                    "# Demo\n"
                 )
-            extracted = mod.extract_tokens_from_file(bad_md)
-            self.assertEqual(extracted["ink"].lower(), "#000000")
-            self.assertEqual(extracted["canvas"].lower(), "#ffffff")
+            return path
 
-            res_bad = subprocess.run(
-                [sys.executable, script, "audit", bad_md, "--json"],
-                capture_output=True, text=True, check=False,
-            )
-            self.assertNotEqual(res_bad.returncode, 0, "Pure #000000 on #ffffff should fail/warn audit")
-            report_bad = json.loads(res_bad.stdout)
-            self.assertTrue(
-                any("halation" in w.lower() for w in report_bad.get("warnings", []) + report_bad.get("errors", [])),
-                f"Expected halation finding in {report_bad}",
-            )
+        with tempfile.TemporaryDirectory() as tmp:
+            black = design_md(tmp, "black", "#000000")
+            extracted = mod.extract_tokens_from_file(black)
+            self.assertEqual(extracted, {"ink": "#000000", "canvas": "#ffffff"})
 
-            good_md = os.path.join(tmp, "good_DESIGN.md")
-            with open(good_md, "w", encoding="utf-8") as fh:
-                fh.write(
-                    "---\n"
-                    "name: good-demo\n"
-                    "colors:\n"
-                    "  ink: \"#1C1917\"\n"
-                    "  canvas: \"#FAF8F5\"\n"
-                    "  primary: \"#0D9488\"\n"
-                    "---\n"
-                    "# Good Demo\n"
-                )
-            res_good = subprocess.run(
-                [sys.executable, script, "audit", good_md, "--json"],
-                capture_output=True, text=True, check=False,
-            )
-            self.assertEqual(res_good.returncode, 0, res_good.stdout + res_good.stderr)
+            res_black = audit(black)
+            self.assertEqual(res_black.returncode, 0, res_black.stdout + res_black.stderr)
+
+            res_grey = audit(design_md(tmp, "grey", "#999999"))
+            self.assertEqual(res_grey.returncode, 1, res_grey.stdout + res_grey.stderr)
+            self.assertIn("contrast", " ".join(json.loads(res_grey.stdout)["errors"]))
+
+    def test_design_agents_carry_no_recipe(self):
+        recipe = ("7:5", "7fr", "share-joy", "#faf8f5", "specular", "archetype", "halation")
+        for rel in (
+            "agents/ux-designer.md",
+            "agents/frontend-implementer.md",
+            "agents/reviewer.md",
+            "skills/awesome-design-md/SKILL.md",
+        ):
+            text = read_file(rel).lower()
+            self.assertEqual([word for word in recipe if word in text], [], rel)
 
     def test_designer_agents_skills_and_contracts_wired(self):
         checks = {

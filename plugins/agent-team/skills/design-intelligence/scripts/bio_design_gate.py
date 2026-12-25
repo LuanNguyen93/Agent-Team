@@ -1,26 +1,17 @@
 #!/usr/bin/env python3
 """
-Bio-Adaptive, Eudaimonic & Supreme Art Direction Gate for Agent Team.
+Design gate for Agent Team.
 
-Solves the Full-Stack Frontend Design-to-Production, Artistic Craft & Emotional Energy Gap:
-1. Interactive Human-Reviewable Prototype Generator (`--init-prototype`):
-   Generates a self-contained `docs/prototype.html` from `docs/tokens.json`
-   featuring a live Human Review HUD and grounded in:
-   - The 6 Supreme Artistic Philosophies (Dieter Rams, Müller-Brockmann Swiss Asymmetric 7:5 Grid,
-     Japanese Ma & Tufte 70% De-Boxification Hairline Ledgers, Bringhurst HDR Typography & Optical
-     Gravity Padding, Jony Ive Top Specular Rim Materiality, Kowalski/Freiberg Kinetic Choreography)
-   - 5 Bespoke Art Direction Archetypes (`swiss-editorial`, `monolithic-precision`, `rams-industrial`,
-     `shibui-organic`, `kinetic-atelier`) with live HUD switching
-   - Neuro-Ergonomics (Anti-halation contrast, 65ch foveal span, 44px Fitts targets, spring physics)
-   - Positive Design Philosophy (Desmet & Pohlmeyer's Pleasure + Personal Significance + Virtue/Sharing)
-   - 4 Compassionate UX States & 3 Sunlit/Hearth Bio-Environments
-2. Neuro-Ergonomic, Anti-AI-Slop & Supreme Art Direction Auditor (`audit` default mode):
-   - Photobiology / Anti-Halation check (4.5:1 <= ratio <= 19.5:1).
-   - Anti-AI-Slop Detector (blocks neon purple/indigo gradient clichés, robotic linear motion,
-     static card hover-float clichés, and equal-weight symmetric card soup).
-   - Anti-Negative-Energy Microcopy Detector & Eudaimonic Shared-Positivity Gate.
+Two jobs:
+1. `--init-prototype OUT_HTML` writes a neutral scaffold: a review bar, one
+   section per design direction and a container per UX state. It carries the
+   project's tokens and no layout or copy of its own; the designer writes those.
+2. Audit (the default) checks the tokens, `docs/prototype.html` and UI files.
+   Blocking findings are accessibility and ergonomic floors and exit 1.
+   Advisory findings are habits worth a second look; they are printed and never
+   change the exit code.
 
-Zero third-party dependencies (Python standard library only).
+Standard library only.
 """
 
 from __future__ import annotations
@@ -30,20 +21,31 @@ import json
 import os
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
 
-HEX_RE = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
-
-SUPPORTED_ARCHETYPES = (
-    "swiss-editorial",
-    "monolithic-precision",
-    "rams-industrial",
-    "shibui-organic",
-    "kinetic-atelier",
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # for loaders that skip the script dir
+from contrast import HEX as HEX_RE, parse_hex, ratio as contrast_ratio
+from design_scaffold import (
+    DEFAULT_TOKENS,
+    PLACEHOLDER_ATTR,
+    REQUIRED_PROTOTYPE_STATES,
+    generate_prototype_html,
 )
 
-AI_SLOP_PATTERNS = [
+ADVISORY_KINDS = frozenset(
+    {
+        "ai_slop_purple_neon_gradient",
+        "robotic_linear_motion",
+        "robotic_motion_token",
+        "static_card_hover_float_cliche",
+        "symmetric_card_soup_slop",
+    }
+)
+
+# (kind, pattern, message, marker that suppresses a match)
+UI_PATTERNS = [
     (
         "ai_slop_purple_neon_gradient",
         re.compile(
@@ -51,7 +53,7 @@ AI_SLOP_PATTERNS = [
             r"linear-gradient\([^)]*(?:#6366f1|#8b5cf6|#a855f7|#d946ef)[^)]*\))",
             re.IGNORECASE,
         ),
-        "Neon indigo/purple/pink gradient cliché detected (classic 'AI slop' signature).",
+        "Indigo/purple/pink gradient, a common default of generated UIs. Check that the subject calls for it.",
         None,
     ),
     (
@@ -60,15 +62,15 @@ AI_SLOP_PATTERNS = [
             r"transition(?:-timing-function)?\s*:\s*[^;}\n]*\blinear\b",
             re.IGNORECASE,
         ),
-        "Mechanical 'linear' CSS transition detected; biological eyes expect spring/deceleration curves (e.g. cubic-bezier(0.22, 1, 0.36, 1)).",
+        "`linear` CSS transition. Movement usually reads better with an ease-out curve.",
         None,
     ),
     (
-        "negative_energy_punitive_copy",
+        "hostile_error_copy",
         re.compile(
             r">\s*(?:FATAL ERROR|OPERATION FAILED|NO DATA FOUND|INVALID INPUT|SYSTEM FAILURE)\s*<",
         ),
-        "Hostile/punitive UI microcopy detected. Positive Design requires calm, reassuring, human-centered language.",
+        "Hostile UI copy. Say what happened and what the reader can do next.",
         None,
     ),
     (
@@ -78,7 +80,7 @@ AI_SLOP_PATTERNS = [
             r"|class(?:Name)?\s*=\s*[\"'][^\"']*\b(?:card|panel|tile)\b[^\"']*\bhover:-translate-y-\d+\b)",
             re.IGNORECASE,
         ),
-        "Static card hover-float cliché detected. Non-interactive containers must not levitate on hover; reserve pointer physics and :active compression for true interactive controls.",
+        "A card or panel lifts on hover. Check that it is a control and that the movement means something.",
         "allow-hover-lift",
     ),
     (
@@ -87,86 +89,78 @@ AI_SLOP_PATTERNS = [
             r"grid-template-columns\s*:\s*repeat\(\s*auto-(?:fit|fill)\s*,\s*minmax\(\s*2[0-6]0px\s*,\s*1fr\s*\)\s*\)",
             re.IGNORECASE,
         ),
-        "Equal-weight symmetric card soup (`repeat(auto-fit, minmax(240px, 1fr))`) detected. Use an asymmetric 12-column focal split (`7fr 5fr` or `8fr 4fr`) with a single dominant anchor and a de-boxified hairline ledger.",
+        "Grid of equal-width cards, a habit worth questioning: check that the items really carry equal weight.",
         "allow-uniform-grid",
     ),
 ]
 
-REQUIRED_PROTOTYPE_STATES = ("populated", "loading", "empty", "error")
-REQUIRED_ENV_MODES = ("daylight", "studio", "night")
+VIEWPORT_META_RE = re.compile(r"<meta\s[^>]*\bname\s*=\s*[\"']?viewport\b", re.IGNORECASE)
+OUTLINE_ALLOW_MARKER = "allow-outline-none"
+# A start tag, quoted attribute values (which may hold `>`) included.
+TAG_RE = re.compile(r"<[a-zA-Z](?:\"[^\"]*\"|'[^']*'|[^<>\"'])*>")
+STYLE_BLOCK_RE = re.compile(r"<style\b[^>]*>(.*?)(?:</style\s*>|\Z)", re.IGNORECASE | re.DOTALL)
+STYLE_ATTR_RE = re.compile(r"(?<![-\w])style\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.IGNORECASE)
+CSS_STRING = r"\"(?:\\.|[^\"\\\n])*\"?|'(?:\\.|[^'\\\n])*'?"
+CSS_COMMENT_RE = re.compile(rf"(/\*.*?(?:\*/|\Z))|{CSS_STRING}", re.DOTALL)
+CSS_STRUCTURE_RE = re.compile(rf"{CSS_STRING}|[{{}};()]")
+CSS_FUNCTION_RE = re.compile(r"[\w-]*\([^()]*\)")
+CSS_ZERO_RE = re.compile(r"[+-]?(?:0+(?:\.0*)?|\.0+)(?:[a-z]+|%)?")
+BORDER_RE = re.compile(r"border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?")
+MOUSE_ONLY_RE = re.compile(
+    r":focus:not\(\s*:focus-visible\s*\)|:not\(\s*:focus-visible\s*\):focus(?![-\w])"
+)
+DIRECTION_SCOPE_RE = re.compile(r"\[data-direction\s*=\s*([\"']?)([A-Za-z0-9_-]+)\1\s*\]")
+CONTRAST_PAIRS = tuple(
+    (f"--color-{fg}", f"--color-{bg}") for fg in ("text", "text-muted") for bg in ("bg", "surface")
+)
+
+VOID_TAGS = frozenset("area base br col embed hr img input link meta source track wbr".split())
 
 
-def parse_hex(value: str) -> Tuple[int, int, int]:
-    m = HEX_RE.match(value.strip())
-    if not m:
-        raise ValueError(f"Invalid hex color: {value}")
-    h = m.group(1)
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+def _finding(kind: str, file: object, message: str, **extra: object) -> Dict[str, object]:
+    severity = "advisory" if kind in ADVISORY_KINDS else "blocking"
+    return {"kind": kind, "severity": severity, "file": str(file), "message": message, **extra}
 
 
-def relative_luminance(rgb: Tuple[int, int, int]) -> float:
-    def channel(c: int) -> float:
-        v = c / 255.0
-        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
-
-    r, g, b = (channel(c) for c in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def contrast_ratio(fg_hex: str, bg_hex: str) -> float:
-    l1 = relative_luminance(parse_hex(fg_hex))
-    l2 = relative_luminance(parse_hex(bg_hex))
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
+def load_tokens(tokens_path: Path) -> dict:
+    """Read a tokens file. Raises OSError or ValueError if it is not a JSON object."""
+    data = json.loads(tokens_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("top level must be a JSON object")
+    return data
 
 
 def audit_tokens_bio(tokens_path: Path) -> List[Dict[str, object]]:
-    findings: List[Dict[str, object]] = []
     try:
-        data = json.loads(tokens_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return [{"kind": "token_parse_error", "file": str(tokens_path), "message": str(exc)}]
+        data = load_tokens(tokens_path)
+    except (OSError, ValueError) as exc:
+        return [_finding("token_parse_error", tokens_path, str(exc))]
 
+    findings: List[Dict[str, object]] = []
     colors = data.get("color", {})
     text_hex = colors.get("text")
     bg_hex = colors.get("bg")
     if isinstance(text_hex, str) and isinstance(bg_hex, str):
         if HEX_RE.match(text_hex) and HEX_RE.match(bg_hex):
             ratio = contrast_ratio(text_hex, bg_hex)
-            if ratio > 19.5:
+            if ratio < 4.5:
                 findings.append(
-                    {
-                        "kind": "photobiology_halation_risk",
-                        "file": str(tokens_path),
-                        "ratio": round(ratio, 2),
-                        "message": (
-                            f"Primary text/bg contrast is {ratio:.2f}:1 ({text_hex} on {bg_hex}). "
-                            "Extreme >19.5:1 pure black/white contrast causes retinal halation "
-                            "(astigmatism blur). Use sunlit alabaster (#FAF8F5) and warm espresso ink (#1C1917)."
-                        ),
-                    }
-                )
-            elif ratio < 4.5:
-                findings.append(
-                    {
-                        "kind": "wcag_aa_failure",
-                        "file": str(tokens_path),
-                        "ratio": round(ratio, 2),
-                        "message": f"Primary text/bg contrast is {ratio:.2f}:1 (< 4.5:1 minimum).",
-                    }
+                    _finding(
+                        "wcag_aa_failure",
+                        tokens_path,
+                        f"Primary text/bg contrast is {ratio:.2f}:1 (< 4.5:1 minimum).",
+                        ratio=round(ratio, 2),
+                    )
                 )
 
-    motion = data.get("motion", {})
-    ease = str(motion.get("ease", ""))
+    ease = str(data.get("motion", {}).get("ease", ""))
     if "linear" in ease.lower():
         findings.append(
-            {
-                "kind": "robotic_motion_token",
-                "file": str(tokens_path),
-                "message": "Motion token uses mechanical 'linear' easing instead of natural spring/deceleration curve.",
-            }
+            _finding(
+                "robotic_motion_token",
+                tokens_path,
+                "Motion token uses `linear` easing; ease-out is the usual choice for movement.",
+            )
         )
     return findings
 
@@ -185,66 +179,333 @@ def _find_pattern_matches(
     return matched_lines
 
 
-def audit_prototype_file(proto_path: Path) -> List[Dict[str, object]]:
-    findings: List[Dict[str, object]] = []
-    if not proto_path.exists():
-        return [
-            {
-                "kind": "missing_interactive_prototype",
-                "file": str(proto_path),
-                "message": "Interactive human-reviewable prototype (`docs/prototype.html`) is missing.",
-            }
+def _pattern_findings(text: str, file: object) -> List[Dict[str, object]]:
+    return [
+        _finding(kind, file, message, line=line_no)
+        for kind, regex, message, allow_marker in UI_PATTERNS
+        for line_no in _find_pattern_matches(text, regex, allow_marker)
+    ]
+
+
+class CssRule(NamedTuple):
+    context: str  # the at-rules around it
+    selectors: Tuple[str, ...]  # empty for a `style` attribute
+    declarations: List[Tuple[str, str, int]]  # (property, value, offset in the file)
+    exempt: Set[int]  # offsets of the declarations an outline marker covers
+
+
+def _open_rule(parent: CssRule, prelude: str) -> CssRule:
+    if prelude.startswith("@"):
+        return CssRule(f"{parent.context} {prelude}", parent.selectors, [], set())
+    own = [part.strip() for part in re.split(r",(?![^()]*\))", prelude)]
+    if parent.selectors:  # CSS nesting
+        own = [
+            part.replace("&", outer) if "&" in part else f"{outer} {part}"
+            for outer in parent.selectors
+            for part in own
         ]
+    return CssRule(parent.context, tuple(own), [], set())
 
-    content = proto_path.read_text(encoding="utf-8", errors="replace")
-    for state in REQUIRED_PROTOTYPE_STATES:
-        if f'data-state="{state}"' not in content and f"'{state}'" not in content:
-            findings.append(
-                {
-                    "kind": "missing_prototype_state",
-                    "file": str(proto_path),
-                    "state": state,
-                    "message": f"Prototype is missing interactive state view '{state}'.",
-                }
-            )
 
-    for env in REQUIRED_ENV_MODES:
-        if f'data-env="{env}"' not in content and f"'{env}'" not in content:
-            findings.append(
-                {
-                    "kind": "missing_circadian_mode",
-                    "file": str(proto_path),
-                    "env": env,
-                    "message": f"Prototype is missing bio-adaptive ambient mode '{env}'.",
-                }
-            )
+def _marker_beside(css: str, mark: int, at: int) -> bool:
+    """True if the marker comment at `mark` shares a line with the declaration at `at` and
+    belongs to it: trailing it with no other rule opened in between, or leading the line."""
+    low, high = sorted((mark, at))
+    if "\n" in css[low:high]:
+        return False
+    if at < mark:
+        return "{" not in css[at:mark]
+    return not css[css.rfind("\n", 0, mark) + 1 : mark].strip() and "}" not in css[mark:at]
 
-    if 'data-eudaimonia="share-joy"' not in content:
-        findings.append(
-            {
-                "kind": "missing_shared_positivity_affordance",
-                "file": str(proto_path),
-                "message": "Prototype lacks a Positive Design shared-joy/gratitude affordance (`data-eudaimonia=\"share-joy\"`).",
-            }
+
+def _parse_css(css: str, base: int) -> List[CssRule]:
+    """Split CSS into rules. One pass; `base` is where `css` starts in the file."""
+    source = css
+    marks = [
+        m.start() for m in CSS_COMMENT_RE.finditer(css) if m[1] and OUTLINE_ALLOW_MARKER in m[1]
+    ]
+    marked: Set[int] = set()  # id() of each rule with a marker inside its block
+    css = CSS_COMMENT_RE.sub(lambda m: " " * len(m[0]) if m[1] else m[0], css)
+    rules = [CssRule("", (), [], set())]
+    stack = list(rules)
+    start = depth = 0
+
+    def declare(end: int) -> None:
+        if any(start <= mark < end for mark in marks):
+            marked.add(id(stack[-1]))
+        chunk = css[start:end]
+        name, separator, value = chunk.partition(":")
+        if separator:
+            offset = base + start + len(chunk) - len(chunk.lstrip())
+            stack[-1].declarations.append((name.strip().lower(), value.strip(), offset))
+
+    for match in CSS_STRUCTURE_RE.finditer(css):
+        token = match[0]
+        if token == "(":
+            depth += 1
+        elif token == ")":
+            depth = max(depth - 1, 0)
+        elif token == "{":
+            rules.append(_open_rule(stack[-1], css[start : match.start()].strip()))
+            stack.append(rules[-1])
+            start, depth = match.end(), 0
+        elif token == "}" or (token == ";" and not depth):
+            declare(match.start())
+            if token == "}" and len(stack) > 1:
+                stack.pop()
+            start, depth = match.end(), 0
+    declare(len(css))
+    for rule in rules:
+        rule.exempt.update(
+            offset
+            for _, _, offset in rule.declarations
+            if id(rule) in marked or any(_marker_beside(source, m, offset - base) for m in marks)
         )
+    return rules
 
-    if "prefers-reduced-motion" not in content:
-        findings.append(
-            {
-                "kind": "missing_vestibular_guard",
-                "file": str(proto_path),
-                "message": "Prototype lacks `@media (prefers-reduced-motion: reduce)` vestibular guard.",
-            }
+
+def _prototype_css(content: str) -> Iterator[CssRule]:
+    """Rules of every `<style>` block, then of every `style` attribute."""
+    for block in STYLE_BLOCK_RE.finditer(content):
+        yield from _parse_css(block[1], block.start(1))
+    markup = STYLE_BLOCK_RE.sub(lambda m: " " * len(m[0]), content)
+    # A marker anywhere in an element's tag covers that element's `style` attribute.
+    tagged = [tag.span() for tag in TAG_RE.finditer(markup) if OUTLINE_ALLOW_MARKER in tag[0]]
+    for attr in STYLE_ATTR_RE.finditer(markup):
+        group = 1 if attr[1] is not None else 2
+        rules = _parse_css(attr[group], attr.start(group))
+        if any(low <= attr.start() < high for low, high in tagged):
+            for rule in rules:
+                rule.exempt.update(offset for _, _, offset in rule.declarations)
+        yield from rules
+
+
+def _css_words(value: str) -> List[str]:
+    value = value.lower().split("!")[0]
+    while CSS_FUNCTION_RE.search(value):  # so `rgb(0 0 0)` holds no zero lengths
+        value = CSS_FUNCTION_RE.sub("fn", value)
+    return value.split()
+
+
+def _is_blank(word: str) -> bool:
+    return word in ("none", "transparent") or bool(CSS_ZERO_RE.fullmatch(word))
+
+
+def _removes_outline(prop: str, value: str) -> bool:
+    words = _css_words(value)
+    if prop == "outline":
+        return any(_is_blank(word) for word in words)
+    if prop == "outline-width":
+        return bool(words) and bool(CSS_ZERO_RE.fullmatch(words[0]))
+    return prop == "outline-style" and words[:1] == ["none"]
+
+
+def _draws(prop: str, value: str) -> bool:
+    """True if the declaration paints something that can stand in for a focus ring."""
+    words = _css_words(value)
+    if not words or words[0] in ("initial", "unset"):
+        return False
+    if prop == "box-shadow":
+        return words != ["none"]
+    if prop == "border-color" or (prop.endswith("-color") and BORDER_RE.fullmatch(prop[:-6])):
+        return any(word != "transparent" for word in words)
+    if prop == "outline" or BORDER_RE.fullmatch(prop):
+        return not any(_is_blank(word) for word in words)
+    return False
+
+
+def _base_selector(selector: str, pseudo: re.Pattern) -> str:
+    explicit = re.sub(r"(^|[\s>+~])(?=:)", r"\1*", selector.lower())
+    return " ".join(pseudo.sub("", explicit).split())
+
+
+def _removal_replaced(rule: CssRule, index: int, rings: Set[str]) -> bool:
+    replaced = any(
+        prop != "outline" and _draws(prop, value) for prop, value, _ in rule.declarations
+    ) or any(
+        prop == "outline" and _draws(prop, value)
+        for prop, value, _ in rule.declarations[index + 1 :]
+    )
+    return bool(rule.selectors) and all(
+        (replaced and ":focus" in selector.lower())
+        or (
+            MOUSE_ONLY_RE.search(selector.lower())
+            and not rings.isdisjoint(("*", _base_selector(selector, MOUSE_ONLY_RE)))
         )
+        for selector in rule.selectors
+    )
 
-    for kind, regex, msg, allow_marker in AI_SLOP_PATTERNS:
-        if _find_pattern_matches(content, regex, allow_marker):
-            findings.append({"kind": kind, "file": str(proto_path), "message": msg})
 
+def _outline_findings(content: str, file: object) -> List[Dict[str, object]]:
+    rules = list(_prototype_css(content))
+    # Base selectors that have a keyboard focus ring; "*" is a global one.
+    rings = {
+        _base_selector(selector, re.compile(":focus-visible"))
+        for rule in rules
+        if any(p in ("outline", "box-shadow") and _draws(p, v) for p, v, _ in rule.declarations)
+        for selector in rule.selectors
+        if ":focus-visible" in selector.lower() and not MOUSE_ONLY_RE.search(selector.lower())
+    }
+    return [
+        _finding(
+            "focus_outline_removed",
+            file,
+            "Focus outline is removed with no visible replacement. Draw one in the same "
+            "`:focus` rule. If it is drawn elsewhere, say so in that rule with a "
+            f"`/* {OUTLINE_ALLOW_MARKER} */` comment (in the element's tag for `style=`).",
+            line=content.count("\n", 0, offset) + 1,
+        )
+        for rule in rules
+        for index, (prop, value, offset) in enumerate(rule.declarations)
+        if offset not in rule.exempt
+        and _removes_outline(prop, value)
+        and not _removal_replaced(rule, index, rings)
+    ]
+
+
+class _DirectionStates(HTMLParser):
+    """The outermost state views inside each outermost `data-direction` element,
+    and where each scaffold placeholder that is still there sits."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.states: Dict[str, Set[str]] = {}
+        self.placeholders: List[Tuple[Optional[str], Optional[str]]] = []  # (direction, state)
+        # (tag, direction it opened, state view it opened)
+        self._open: List[Tuple[str, Optional[str], Optional[str]]] = []
+
+    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        values = dict(attrs)
+        inside = next((name for _, name, _ in self._open if name is not None), None)
+        outer = next((state for _, _, state in self._open if state is not None), None)
+        opened = None
+        state = None
+        if inside is not None:  # a `data-direction` in here is the design's own
+            if values.get("data-state") in REQUIRED_PROTOTYPE_STATES:
+                state = values["data-state"]
+                if outer is None:
+                    self.states[inside].add(state)
+        elif "data-direction" in values and tag not in VOID_TAGS:
+            opened = values["data-direction"] or ""
+            self.states.setdefault(opened, set())
+        if PLACEHOLDER_ATTR in values:
+            self.placeholders.append((inside or opened, outer or state))
+        if tag not in VOID_TAGS:
+            self._open.append((tag, opened, state))
+
+    def handle_endtag(self, tag: str) -> None:
+        for index in range(len(self._open) - 1, -1, -1):
+            if self._open[index][0] == tag:
+                del self._open[index:]
+                return
+
+
+def _state_findings(content: str, file: object) -> List[Dict[str, object]]:
+    parser = _DirectionStates()
+    parser.feed(content)
+    parser.close()
+    undesigned = [
+        _finding(
+            "prototype_state_not_designed",
+            file,
+            f"Direction '{direction or '-'}', state '{state or '-'}' still holds the scaffold "
+            "placeholder. Replace the placeholder with the designed state.",
+            direction=direction,
+            state=state,
+        )
+        for direction, state in parser.placeholders
+    ]
+    if not parser.states:  # no directions: the states only have to be somewhere
+        return undesigned + [
+            _finding(
+                "missing_prototype_state",
+                file,
+                f"Prototype is missing interactive state view '{state}'.",
+                state=state,
+            )
+            for state in REQUIRED_PROTOTYPE_STATES
+            if f'data-state="{state}"' not in content and f"'{state}'" not in content
+        ]
+    return undesigned + [
+        _finding(
+            "missing_prototype_state",
+            file,
+            f"Direction '{name}' is missing the '{state}' state view.",
+            direction=name,
+            state=state,
+        )
+        for name, found in parser.states.items()
+        for state in REQUIRED_PROTOTYPE_STATES
+        if state not in found
+    ]
+
+
+def _contrast_findings(content: str, file: object) -> List[Dict[str, object]]:
+    """AA body-text contrast of each direction's own colours, apart for each at-rule context."""
+    scopes: Dict[Tuple[str, str], Dict[str, str]] = {}
+    for rule in _prototype_css(content):
+        for scope in filter(None, map(DIRECTION_SCOPE_RE.fullmatch, rule.selectors)):
+            colors = scopes.setdefault((rule.context.strip(), scope[2]), {})
+            colors.update((prop, value) for prop, value, _ in rule.declarations)
+
+    findings: List[Dict[str, object]] = []
+    for (context, name), colors in scopes.items():
+        for fg, bg in CONTRAST_PAIRS:
+            try:
+                ratio = contrast_ratio(colors.get(fg, ""), colors.get(bg, ""))
+            except ValueError:  # missing, or not a hex colour
+                continue
+            if ratio < 4.5:
+                where = f" in `{context}`" if context else ""
+                message = f"Direction '{name}'{where}: {fg} on {bg} is {ratio:.2f}:1 (< 4.5:1)."
+                findings.append(
+                    _finding(
+                        "wcag_aa_failure", file, message, direction=name, ratio=round(ratio, 2)
+                    )
+                )
     return findings
 
 
-def scan_ui_files_for_slop(root: Path) -> List[Dict[str, object]]:
+def audit_prototype_file(proto_path: Path) -> List[Dict[str, object]]:
+    if not proto_path.exists():
+        return [
+            _finding(
+                "missing_interactive_prototype",
+                proto_path,
+                "Interactive human-reviewable prototype (`docs/prototype.html`) is missing.",
+            )
+        ]
+
+    content = proto_path.read_text(encoding="utf-8", errors="replace")
+    findings = _state_findings(content, proto_path)
+
+    if "prefers-reduced-motion" not in content:
+        findings.append(
+            _finding(
+                "missing_vestibular_guard",
+                proto_path,
+                "Prototype lacks a `@media (prefers-reduced-motion: reduce)` block.",
+            )
+        )
+
+    if not VIEWPORT_META_RE.search(content):
+        findings.append(
+            _finding(
+                "missing_viewport_meta",
+                proto_path,
+                'Prototype lacks `<meta name="viewport">`, so narrow screens get a shrunken desktop page.',
+            )
+        )
+
+    findings.extend(_outline_findings(content, proto_path))
+    findings.extend(_contrast_findings(content, proto_path))
+
+    findings.extend(_pattern_findings(content, proto_path))
+    return findings
+
+
+def scan_ui_files_for_slop(root: Path, skip: Optional[Path] = None) -> List[Dict[str, object]]:
+    """Run the UI patterns over every UI file under root, except `skip`."""
     findings: List[Dict[str, object]] = []
     skip_dirs = {".git", "node_modules", "dist", "build", ".next", "__pycache__", "archive"}
     ui_exts = {".css", ".tsx", ".jsx", ".html", ".vue", ".svelte"}
@@ -253,470 +514,76 @@ def scan_ui_files_for_slop(root: Path) -> List[Dict[str, object]]:
         dirnames[:] = [d for d in dirnames if d not in skip_dirs]
         for fname in sorted(filenames):
             fpath = Path(dirpath) / fname
-            if fpath.suffix not in ui_exts:
+            if fpath.suffix not in ui_exts or fpath == skip:
                 continue
             try:
                 text = fpath.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
             rel = str(fpath.relative_to(root)).replace("\\", "/")
-            for kind, regex, msg, allow_marker in AI_SLOP_PATTERNS:
-                for line_no in _find_pattern_matches(text, regex, allow_marker):
-                    findings.append(
-                        {"kind": kind, "file": rel, "line": line_no, "message": msg}
-                    )
+            findings.extend(_pattern_findings(text, rel))
     return findings
 
 
-def generate_prototype_html(
-    title: str,
-    tokens: Optional[dict] = None,
-    archetype: str = "shibui-organic",
-) -> str:
-    if archetype not in SUPPORTED_ARCHETYPES:
-        archetype = "shibui-organic"
-    colors = (tokens or {}).get("color", {})
-    bg = colors.get("bg", "#FAF8F5")
-    if bg.lower() == "#ffffff":
-        bg = "#FAF8F5"
-    surface = colors.get("surface", "#FFFFFF")
-    text = colors.get("text", "#1C1917")
-    text_muted = colors.get("text-muted", "#57534E")
-    accent = colors.get("accent", "#0D9488")
-    joy_warm = "#D97706"
-    border = colors.get("border", "#E7E5E4")
+def _scaffold_tokens(path: Path) -> dict:
+    try:
+        return load_tokens(path)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"cannot read tokens file {path}: {exc}") from exc
 
-    arch_buttons = []
-    arch_labels = {
-        "swiss-editorial": "Swiss Editorial",
-        "monolithic-precision": "Monolithic Precision",
-        "rams-industrial": "Rams Industrial",
-        "shibui-organic": "Shibui Organic",
-        "kinetic-atelier": "Kinetic Atelier",
-    }
-    for arch_id in SUPPORTED_ARCHETYPES:
-        pressed = "true" if arch_id == archetype else "false"
-        arch_buttons.append(
-            f'<button class="hud-btn" data-set-archetype="{arch_id}" aria-pressed="{pressed}">{arch_labels[arch_id]}</button>'
-        )
-    arch_buttons_html = "\n      ".join(arch_buttons)
 
-    return f"""<!DOCTYPE html>
-<html lang="en" data-env="studio" data-state="populated" data-archetype="{archetype}">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{title} — Supreme Art Direction &amp; Bio-Adaptive Prototype</title>
-  <style>
-    /* Base Tokens + 5 Supreme Art Direction Archetypes (Rams, Müller-Brockmann, Hara, Tufte, Ive) */
-    :root, [data-archetype="shibui-organic"] {{
-      --bg: {bg};
-      --surface: {surface};
-      --text: {text};
-      --text-muted: {text_muted};
-      --accent: {accent};
-      --joy-accent: {joy_warm};
-      --border: {border};
-      --recovery-amber: #B45309;
-      --radius-outer: 16px;
-      --radius-inner: 8px; /* Concentric curvature: R_outer - pad_optical */
-      --font-display: "Instrument Serif", "Newsreader", Georgia, serif;
-      --font-sans: Inter, system-ui, -apple-system, sans-serif;
-      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-      --specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.75);
-      --shadow-ambient: 0 1px 2px rgba(28, 25, 23, 0.05), 0 12px 28px -6px rgba(28, 25, 23, 0.04);
-      --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
-    }}
-    [data-archetype="swiss-editorial"] {{
-      --bg: #FAF8F5; --surface: #FFFFFF; --text: #141413; --text-muted: #5C5954;
-      --accent: #C83E2B; --joy-accent: #B45309; --border: #DFDCD4;
-      --radius-outer: 2px; --radius-inner: 2px;
-      --font-display: "Instrument Serif", "Playfair Display", Georgia, serif;
-      --specular-rim: none; --shadow-ambient: none;
-    }}
-    [data-archetype="monolithic-precision"] {{
-      --bg: #0B0D10; --surface: #13161C; --text: #F3F4F6; --text-muted: #8E95A2;
-      --accent: #14B8A6; --joy-accent: #F59E0B; --border: #222630;
-      --radius-outer: 8px; --radius-inner: 5px;
-      --font-display: "Geist", Inter, system-ui, sans-serif;
-      --specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
-      --shadow-ambient: 0 14px 34px -8px rgba(0, 0, 0, 0.55);
-    }}
-    [data-archetype="rams-industrial"] {{
-      --bg: #F2EFE9; --surface: #FAF8F4; --text: #1E1E1C; --text-muted: #5A5751;
-      --accent: #EA580C; --joy-accent: #0D9488; --border: #D5D1C7;
-      --radius-outer: 8px; --radius-inner: 4px;
-      --font-display: "IBM Plex Sans", Inter, system-ui, sans-serif;
-      --specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.8);
-      --shadow-ambient: 0 1px 2px rgba(20, 20, 19, 0.08), 0 4px 12px rgba(20, 20, 19, 0.04);
-    }}
-    [data-archetype="kinetic-atelier"] {{
-      --bg: #F7F6F2; --surface: #FFFFFF; --text: #121214; --text-muted: #52525B;
-      --accent: #2563EB; --joy-accent: #D97706; --border: #E4E4E7;
-      --radius-outer: 12px; --radius-inner: 6px;
-      --font-display: "Geist", Inter, system-ui, sans-serif;
-      --specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
-      --shadow-ambient: 0 2px 4px rgba(18, 18, 20, 0.04), 0 16px 32px -8px rgba(18, 18, 20, 0.06);
-    }}
-    /* Circadian Bio-Environment Overrides */
-    [data-env="daylight"] {{
-      --bg: #F5F3EF; --surface: #FFFFFF; --text: #18181B; --text-muted: #52525B;
-      --accent: #0F766E; --joy-accent: #B45309; --border: #D6D3D1;
-    }}
-    [data-env="night"] {{
-      --bg: #181615; --surface: #221F1D; --text: #F5F5F4; --text-muted: #A8A29E;
-      --accent: #2DD4BF; --joy-accent: #FBBF24; --border: #38332E;
-      --specular-rim: inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
-    }}
-    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-    body {{
-      font-family: var(--font-sans);
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.6;
-      transition: background-color 240ms var(--spring-ease), color 240ms var(--spring-ease);
-      padding-bottom: 80px;
-    }}
-    .review-hud {{
-      position: sticky; top: 0; z-index: 50;
-      display: flex; flex-wrap: wrap; gap: 10px 18px;
-      align-items: center; justify-content: space-between;
-      padding: 12px 24px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      box-shadow: var(--specular-rim);
-    }}
-    .hud-group {{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }}
-    .hud-label {{
-      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
-      color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em;
-    }}
-    .hud-btn {{
-      min-height: 40px; padding: 7px 12px;
-      border-radius: var(--radius-inner); border: 1px solid var(--border);
-      background: var(--bg); color: var(--text);
-      font-size: 12px; font-weight: 500; cursor: pointer;
-      transition: transform 110ms var(--spring-ease), background-color 150ms var(--spring-ease);
-    }}
-    .hud-btn:active {{ transform: scale(0.985); }}
-    .hud-btn[aria-pressed="true"] {{
-      background: var(--accent); color: #ffffff; border-color: var(--accent);
-    }}
-    .hud-btn:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
-    .workspace {{ max-width: 1080px; margin: 48px auto; padding: 0 24px; }}
-    .foveal-header {{ max-width: 65ch; margin-bottom: 48px; }}
-    .hdr-index-label {{
-      font-family: var(--font-mono); font-size: 11px; font-weight: 600;
-      text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-muted);
-      margin-bottom: 8px; display: block;
-    }}
-    .foveal-header h1 {{
-      font-family: var(--font-display); font-size: clamp(32px, 4vw, 44px);
-      font-weight: 600; letter-spacing: -0.03em; line-height: 1.08; margin-bottom: 12px;
-    }}
-    .foveal-header p {{ color: var(--text-muted); font-size: 16px; }}
-    /* Philosophy 2: Swiss Asymmetric 7:5 Stage (Single Dominant Focal Anchor + Hairline Ledger) */
-    .asymmetric-stage {{
-      display: grid;
-      grid-template-columns: 7fr 5fr;
-      gap: 48px;
-      align-items: start;
-      margin-bottom: 48px;
-    }}
-    @media (max-width: 768px) {{
-      .asymmetric-stage {{ grid-template-columns: 1fr; gap: 32px; }}
-    }}
-    /* Philosophy 4 & 5: Optical Gravity Padding (20px 28px 26px) + Top Specular Rim */
-    .focal-anchor {{
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-outer);
-      padding: 20px 28px 26px;
-      box-shadow: var(--specular-rim), var(--shadow-ambient);
-    }}
-    .hdr-display-figure {{
-      font-family: var(--font-display);
-      font-size: clamp(44px, 5vw, 56px);
-      font-weight: 600;
-      letter-spacing: -0.035em;
-      line-height: 1.02;
-      font-variant-numeric: tabular-nums;
-      margin: 8px 0 12px;
-    }}
-    /* Philosophy 3: Japanese Ma & De-Boxification (70% Border-Deletion Rule — Hairline Ledger) */
-    .hairline-ledger {{
-      display: flex;
-      flex-direction: column;
-    }}
-    .ledger-row {{
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 16px;
-      padding: 18px 0 22px; /* Optical gravity padding */
-      border-top: 1px solid var(--border);
-    }}
-    .ledger-row:last-child {{ border-bottom: 1px solid var(--border); }}
-    .ledger-value {{
-      font-family: var(--font-mono);
-      font-size: 20px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }}
-    .joy-banner {{
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 16px; padding: 20px 28px 26px;
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-    }}
-    .primary-action, .joy-action {{
-      min-height: 44px; padding: 10px 20px;
-      border-radius: var(--radius-inner); border: none;
-      background: var(--accent); color: #ffffff;
-      font-size: 14px; font-weight: 600; cursor: pointer;
-      transition: transform 110ms var(--spring-ease), opacity 150ms var(--spring-ease);
-    }}
-    .joy-action {{ background: var(--joy-accent); color: #ffffff; }}
-    .primary-action:active, .joy-action:active {{ transform: scale(0.985); }}
-    .state-panel {{ display: none; }}
-    [data-state="populated"] .state-populated {{ display: block; }}
-    [data-state="loading"] .state-loading {{ display: block; }}
-    [data-state="empty"] .state-empty {{ display: block; }}
-    [data-state="error"] .state-error {{ display: block; }}
-    .skeleton-bar {{
-      height: 20px; border-radius: 6px; background: var(--border);
-      margin-bottom: 14px; animation: pulse 1.8s var(--spring-ease) infinite;
-    }}
-    @keyframes pulse {{ 0%, 100% {{ opacity: 0.85; }} 50% {{ opacity: 0.35; }} }}
-    body.show-bio-guides .primary-action,
-    body.show-bio-guides .joy-action,
-    body.show-bio-guides .hud-btn {{
-      outline: 2px dashed #10b981 !important;
-    }}
-    body.show-bio-guides .foveal-header {{ border-right: 2px dashed #f59e0b; }}
-    @media (prefers-reduced-motion: reduce) {{
-      *, *::before, *::after {{
-        animation-duration: 0.01ms !important;
-        transition-duration: 0.01ms !important;
-      }}
-    }}
-  </style>
-</head>
-<body>
-  <header class="review-hud" role="region" aria-label="Human Prototype Review Controls">
-    <div class="hud-group">
-      <span class="hud-label">Archetype:</span>
-      {arch_buttons_html}
-    </div>
-    <div class="hud-group">
-      <span class="hud-label">UX State:</span>
-      <button class="hud-btn" data-set-state="populated" aria-pressed="true">1. Flourishing</button>
-      <button class="hud-btn" data-set-state="loading" aria-pressed="false">2. Calm Loading</button>
-      <button class="hud-btn" data-set-state="empty" aria-pressed="false">3. Fresh Canvas</button>
-      <button class="hud-btn" data-set-state="error" aria-pressed="false">4. Safe Pause</button>
-    </div>
-    <div class="hud-group">
-      <span class="hud-label">Circadian:</span>
-      <button class="hud-btn" data-set-env="daylight" aria-pressed="false">Daylight</button>
-      <button class="hud-btn" data-set-env="studio" aria-pressed="true">Studio</button>
-      <button class="hud-btn" data-set-env="night" aria-pressed="false">Hearth Night</button>
-      <button class="hud-btn" id="toggle-guides" aria-pressed="false">Bio-Guides</button>
-    </div>
-  </header>
+def _direction_arg(spec: str) -> Tuple[str, Optional[dict]]:
+    name, separator, path = spec.partition("=")
+    return name, _scaffold_tokens(Path(path)) if separator else None
 
-  <main class="workspace">
-    <section class="foveal-header">
-      <span class="hdr-index-label">01 / ART-DIRECTED SURFACE &amp; ASYMMETRIC STAGE</span>
-      <h1>{title}</h1>
-      <p>Engineered with a single dominant 7:5 focal anchor, de-boxified hairline ledgers (Tufte Data-Ink Ratio), HDR typographic contrast, and overhead specular materiality.</p>
-    </section>
 
-    <section class="state-panel state-populated" data-state="populated">
-      <div class="asymmetric-stage">
-        <article class="focal-anchor">
-          <span class="hdr-index-label">PRIMARY FOCAL ANCHOR · CYCLE VELOCITY</span>
-          <div class="hdr-display-figure">98.4%</div>
-          <p style="color: var(--text-muted); max-width: 54ch; margin-bottom: 20px;">
-            Uninterrupted creative flow sustained across 18 shipped milestones this cycle, with zero regressions.
-          </p>
-          <button class="primary-action">Inspect Primary Stage</button>
-        </article>
+def _init_prototype(args: argparse.Namespace, ws: Path) -> int:
+    out_path = Path(args.init_prototype)
+    if not out_path.is_absolute():
+        out_path = ws / out_path
+    if out_path.exists() and not args.force:
+        print(f"error: {out_path} exists; pass --force to overwrite it", file=sys.stderr)
+        return 2
+    tok_path = Path(args.tokens) if args.tokens else (ws / "docs" / "tokens.json")
+    try:
+        tokens = _scaffold_tokens(tok_path) if args.tokens or tok_path.exists() else None
+        directions = [_direction_arg(spec) for spec in args.direction or ()]
+        page = generate_prototype_html(args.title, tokens, directions or None)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(page, encoding="utf-8")
+    print(f"Prototype scaffold written to: {out_path}")
+    return 0
 
-        <aside class="hairline-ledger" aria-label="Secondary Telemetry Ledger">
-          <div class="ledger-row" style="--i: 1">
-            <div>
-              <span class="hdr-index-label">01 · MEANINGFUL MILESTONES</span>
-              <span style="color: var(--text-muted); font-size: 14px;">Completed smoothly with your team</span>
-            </div>
-            <span class="ledger-value">18</span>
-          </div>
-          <div class="ledger-row" style="--i: 2">
-            <div>
-              <span class="hdr-index-label">02 · SHARED GRATITUDE</span>
-              <span style="color: var(--text-muted); font-size: 14px;">Peer kudos &amp; positive notes</span>
-            </div>
-            <span class="ledger-value">42</span>
-          </div>
-          <div class="ledger-row" style="--i: 3">
-            <div>
-              <span class="hdr-index-label">03 · P99 LATENCY BUDGET</span>
-              <span style="color: var(--text-muted); font-size: 14px;">Sub-frame kinetic response</span>
-            </div>
-            <span class="ledger-value">14ms</span>
-          </div>
-        </aside>
-      </div>
 
-      <!-- Eudaimonic Pillar 3: Virtue & Prosocial Sharing of Positivity -->
-      <section class="joy-banner" data-eudaimonia="share-joy" aria-label="Share Positivity and Celebrate">
-        <div style="max-width: 60ch;">
-          <span class="hdr-index-label">EUDAIMONIC SHARING · BROADEN-AND-BUILD</span>
-          <p id="joy-message" style="color: var(--text); font-size: 15px;">
-            Happiness grows when shared. Send a note of gratitude or share this milestone with your teammates.
-          </p>
-        </div>
-        <div class="hud-group">
-          <button class="joy-action" id="share-joy-btn">Share Positivity &amp; Celebrate</button>
-          <button class="primary-action">Approve Prototype</button>
-        </div>
-      </section>
-    </section>
-
-    <section class="state-panel state-loading" data-state="loading" aria-busy="true">
-      <p style="color: var(--text-muted); margin-bottom: 24px; max-width: 65ch;">Preparing your asymmetric workspace with care...</p>
-      <div class="asymmetric-stage">
-        <div class="focal-anchor">
-          <div class="skeleton-bar" style="width: 35%"></div>
-          <div class="skeleton-bar" style="width: 65%; height: 48px"></div>
-          <div class="skeleton-bar" style="width: 85%"></div>
-        </div>
-        <div class="hairline-ledger">
-          <div class="ledger-row"><div class="skeleton-bar" style="width: 70%"></div></div>
-          <div class="ledger-row"><div class="skeleton-bar" style="width: 60%"></div></div>
-        </div>
-      </div>
-    </section>
-
-    <section class="state-panel state-empty" data-state="empty">
-      <div class="focal-anchor" style="max-width: 65ch;">
-        <span class="hdr-index-label">FRESH CANVAS · ZERO STATE</span>
-        <h2 style="font-size: 22px; margin-bottom: 8px;">A fresh canvas for great work</h2>
-        <p style="color: var(--text-muted); margin-bottom: 20px;">Every meaningful journey begins with a clear focal anchor. Initialize your first milestone or invite a collaborator.</p>
-        <button class="primary-action">Begin First Milestone</button>
-      </div>
-    </section>
-
-    <section class="state-panel state-error" data-state="error" role="alert">
-      <div class="focal-anchor" style="border-color: var(--recovery-amber); max-width: 65ch;">
-        <span class="hdr-index-label" style="color: var(--recovery-amber);">SAFE PAUSE · STATE PRESERVED</span>
-        <h2 style="color: var(--recovery-amber); font-size: 22px; margin-bottom: 8px;">A gentle pause — your work is safe</h2>
-        <p style="color: var(--text-muted); margin-bottom: 20px;">We couldn't reach the upstream service just now, but your local state is preserved intact. Reconnect whenever you are ready.</p>
-        <button class="primary-action">Reconnect Smoothly</button>
-      </div>
-    </section>
-  </main>
-
-  <script>
-    document.querySelectorAll('[data-set-archetype]').forEach((btn) => {{
-      btn.addEventListener('click', () => {{
-        const arch = btn.getAttribute('data-set-archetype');
-        document.documentElement.setAttribute('data-archetype', arch);
-        document.querySelectorAll('[data-set-archetype]').forEach((b) =>
-          b.setAttribute('aria-pressed', String(b === btn))
-        );
-      }});
-    }});
-    document.querySelectorAll('[data-set-state]').forEach((btn) => {{
-      btn.addEventListener('click', () => {{
-        const state = btn.getAttribute('data-set-state');
-        document.documentElement.setAttribute('data-state', state);
-        document.querySelectorAll('[data-set-state]').forEach((b) =>
-          b.setAttribute('aria-pressed', String(b === btn))
-        );
-      }});
-    }});
-    document.querySelectorAll('[data-set-env]').forEach((btn) => {{
-      btn.addEventListener('click', () => {{
-        const env = btn.getAttribute('data-set-env');
-        document.documentElement.setAttribute('data-env', env);
-        document.querySelectorAll('[data-set-env]').forEach((b) =>
-          b.setAttribute('aria-pressed', String(b === btn))
-        );
-      }});
-    }});
-    const guideBtn = document.getElementById('toggle-guides');
-    guideBtn.addEventListener('click', () => {{
-      const active = document.body.classList.toggle('show-bio-guides');
-      guideBtn.setAttribute('aria-pressed', String(active));
-    }});
-    const shareBtn = document.getElementById('share-joy-btn');
-    const joyMsg = document.getElementById('joy-message');
-    if (shareBtn && joyMsg) {{
-      shareBtn.addEventListener('click', () => {{
-        joyMsg.textContent = 'Positivity shared! Your gratitude note and milestone highlight have been sent to brighten your team\\'s feed.';
-        shareBtn.textContent = 'Shared with Joy ✓';
-      }});
-    }}
-  </script>
-</body>
-</html>
-"""
+def _print_report(findings: List[Dict[str, object]], blocking: int) -> None:
+    for f in findings:
+        prefix = "~ advisory" if f["severity"] == "advisory" else "-"
+        line = f":{f['line']}" if "line" in f else ""
+        print(f"{prefix} [{f['kind']}] {f['file']}{line}: {f['message']}")
+    print(f"Design gate: {blocking} blocking, {len(findings) - blocking} advisory.")
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Bio-Adaptive, Eudaimonic & Supreme Art Direction Gate."
-    )
-    parser.add_argument("workspace", nargs="?", default=".", help="Workspace or file path")
-    parser.add_argument(
-        "--init-prototype",
-        metavar="OUT_HTML",
-        help="Generate an interactive bio-adaptive & art-directed HTML prototype at OUT_HTML",
-    )
-    parser.add_argument(
-        "--archetype",
-        choices=SUPPORTED_ARCHETYPES,
-        default="shibui-organic",
-        help="Bespoke Art Direction archetype preset for prototype generation",
-    )
-    parser.add_argument(
-        "--tokens",
-        metavar="TOKENS_JSON",
-        help="Optional path to tokens.json for prototype generation or audit",
-    )
-    parser.add_argument(
-        "--title",
-        default="Product Surface Prototype",
-        help="Title for generated prototype",
-    )
-    parser.add_argument("--json", action="store_true", help="Output JSON report")
-    parser.add_argument(
-        "--require-prototype",
-        action="store_true",
-        help="Fail if docs/prototype.html is missing",
-    )
+    parser = argparse.ArgumentParser(description="Design gate.")
+    add = parser.add_argument
+    add("workspace", nargs="?", default=".", help="Workspace or file path")
+    add("--init-prototype", metavar="OUT_HTML", help="Write a neutral HTML prototype scaffold to OUT_HTML")
+    add("--force", action="store_true", help="Let --init-prototype overwrite an existing file")
+    add("--direction", action="append", metavar="NAME[=TOKENS_JSON]",
+        help="Design direction in the scaffold; repeatable (default: a, b, c)")
+    add("--tokens", metavar="TOKENS_JSON", help="Optional path to tokens.json for prototype generation or audit")
+    add("--title", default="Product Surface Prototype", help="Title for generated prototype")
+    add("--json", action="store_true", help="Output JSON report")
+    add("--require-prototype", action="store_true", help="Fail if docs/prototype.html is missing")
 
     args = parser.parse_args(argv)
     ws = Path(args.workspace).resolve()
 
     if args.init_prototype:
-        out_path = Path(args.init_prototype)
-        if not out_path.is_absolute():
-            out_path = ws / out_path
-        tokens_data = None
-        tok_path = Path(args.tokens) if args.tokens else (ws / "docs" / "tokens.json")
-        if tok_path.exists():
-            try:
-                tokens_data = json.loads(tok_path.read_text(encoding="utf-8"))
-            except Exception:
-                tokens_data = None
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(
-            generate_prototype_html(args.title, tokens_data, archetype=args.archetype),
-            encoding="utf-8",
-        )
-        print(f"Bio-Adaptive Prototype ({args.archetype}) written to: {out_path}")
-        return 0
+        return _init_prototype(args, ws)
 
     findings: List[Dict[str, object]] = []
     tok_path = Path(args.tokens) if args.tokens else (ws / "docs" / "tokens.json")
@@ -729,22 +596,24 @@ def main(argv: Optional[List[str]] = None) -> int:
         findings.extend(audit_prototype_file(proto_path))
 
     if ws.is_dir():
-        findings.extend(scan_ui_files_for_slop(ws))
+        # The prototype is already audited above; scanning it again would count it twice.
+        findings.extend(scan_ui_files_for_slop(ws, skip=proto_path))
 
-    report = {
-        "workspace": str(ws).replace("\\", "/"),
-        "finding_count": len(findings),
-        "findings": findings,
-    }
+    blocking = sum(f["severity"] == "blocking" for f in findings)
 
     if args.json:
+        report = {
+            "workspace": str(ws).replace("\\", "/"),
+            "finding_count": len(findings),
+            "blocking_count": blocking,
+            "advisory_count": len(findings) - blocking,
+            "findings": findings,
+        }
         print(json.dumps(report, indent=2))
     else:
-        print(f"Bio-Design Gate: {len(findings)} finding(s).")
-        for f in findings:
-            print(f"  - [{f['kind']}] {f.get('file', '')}: {f['message']}")
+        _print_report(findings, blocking)
 
-    return 1 if findings else 0
+    return 1 if blocking else 0
 
 
 if __name__ == "__main__":

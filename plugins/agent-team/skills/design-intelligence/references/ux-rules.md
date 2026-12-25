@@ -24,6 +24,11 @@ needs different words - one offers clearing filters, the other offers creating.
 - Success needs acknowledgement. Silence reads as failure.
 - Errors appear next to the field that caused them, not only in a banner.
 
+## Copy
+
+- No hostile error copy. Say what happened and what the person can do next; no
+  blame, no shouting capitals.
+
 ## Forms
 
 - **Labels above inputs**, always visible. Placeholder-as-label fails on focus

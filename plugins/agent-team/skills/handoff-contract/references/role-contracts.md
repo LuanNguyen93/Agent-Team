@@ -58,7 +58,8 @@ is written. Planner cites real paths, and cannot tell yours apart otherwise.
 Style direction and why:
 DESIGN.md:             path (docs/DESIGN.md, optional/when produced) & audit status
 Tokens:                colour by role, type, spacing, radius (docs/tokens.json)
-Prototype:             docs/prototype.html (bio_design_gate.py result)
+Directions:            each: name, point of view, status chosen / pending / existing
+Prototype:             docs/prototype.html (bio_design_gate.py result; rendered: yes / no)
 Screens:               each in loading / empty / error / populated (docs/ui-spec.md)
 Conflicts:             where the existing codebase disagrees with this system
 ```

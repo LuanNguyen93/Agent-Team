@@ -183,31 +183,59 @@ class PluginIntegrity(unittest.TestCase):
         self.assertIn("Access-Pattern & Composite Index Matrix", arch_tmpl)
         self.assertIn("Schema & Table Contract", arch_tmpl)
 
-    def test_package_7_supreme_art_direction_and_bio_design_wired(self):
+    def test_package_7_design_judgement_wired(self):
         for rel in (
             ("skills", "design-intelligence", "SKILL.md"),
-            ("skills", "design-intelligence", "references", "art-direction-and-composition.md"),
+            ("skills", "design-intelligence", "references", "aesthetics.md"),
             ("skills", "design-intelligence", "references", "styles.md"),
             ("skills", "design-intelligence", "references", "palettes.md"),
             ("skills", "design-intelligence", "references", "typography.md"),
             ("skills", "design-intelligence", "scripts", "bio_design_gate.py"),
         ):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, *rel)), "/".join(rel))
-        _, di_text = frontmatter(
-            os.path.join(ROOT, "skills", "design-intelligence", "SKILL.md")
-        )
+        skill_dir = os.path.join(ROOT, "skills", "design-intelligence")
+        refs_dir = os.path.join(skill_dir, "references")
+        self.assertFalse(os.path.exists(os.path.join(refs_dir, "art-direction-and-composition.md")))
+        _, di_text = frontmatter(os.path.join(skill_dir, "SKILL.md"))
         self.assertLessEqual(len(di_text.splitlines()), 200)
-        for token in (
-            "art-direction-and-composition.md",
-            "swiss-editorial",
-            "monolithic-precision",
-            "rams-industrial",
-            "shibui-organic",
-            "kinetic-atelier",
-            "70% Border-Deletion Rule",
-            "Optical Gravity",
+        for phrase in ("point of view", "three", "swap test"):
+            self.assertIn(phrase, di_text)
+        flat = " ".join(di_text.split())
+        for phrase in (
+            # the three cases: existing UI, a new direction, building with no design
+            "no second visual style",
+            "explicit request for a new visual direction or redesign",
+            "report the choices as assumptions",
+            # where the choice is recorded, and the two gate commands that differ
+            "docs/design-system.md",
+            "--force",
+            "--require-prototype",
+            # each case is named, and Conform can be finished without a prototype
+            "Conform",
+            "New direction",
+            "Build without design",
+            "needs no prototype",
+            # a direction's tokens file says which colour pairs contrast.py checks
+            "`pairs` list",
         ):
-            self.assertIn(token, di_text)
+            self.assertIn(phrase, flat)
+        # the gate command for the cases without a prototype, not only the one with it
+        self.assertRegex(di_text, r'(?m)bio_design_gate\.py" \.$')
+        self.assertRegex(di_text, r'(?m)bio_design_gate\.py" \. --require-prototype$')
+        docs = [os.path.join(skill_dir, "SKILL.md")]
+        docs += [os.path.join(refs_dir, fn) for fn in sorted(os.listdir(refs_dir)) if fn.endswith(".md")]
+        recipe = (
+            "7:5", "8:4", "7fr", "share-joy", "eudaimonia", "archetype", "halation",
+            "circadian", "specular", "70%", "supreme", "fresh canvas", "safe pause",
+        )
+        for path in docs:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            name = os.path.basename(path)
+            self.assertEqual([word for word in recipe if word in text.lower()], [], name)
+            self.assertNotRegex(text, r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", name)
+        _, fe_text = frontmatter(os.path.join(ROOT, "agents", "frontend-implementer.md"))
+        self.assertIn("Which case you are in", fe_text)
         for agent_fn in ("ux-designer.md", "frontend-implementer.md", "reviewer.md"):
             fm, a_text = frontmatter(os.path.join(ROOT, "agents", agent_fn))
             self.assertIn("design-intelligence", fm, agent_fn)

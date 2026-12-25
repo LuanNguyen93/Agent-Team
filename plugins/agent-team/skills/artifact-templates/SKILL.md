@@ -29,7 +29,7 @@ Full templates live alongside this skill. Read the one you need:
 - `references/adr.md` — architecture decision record
 - `references/story.md` — user story with acceptance criteria (PM → planner)
 - `docs/DESIGN.md` — optional clean-room LLM-readable visual contract (`ux-designer` → `frontend-implementer`, scaffolded/audited via `awesome-design-md`'s `design_md.py`)
-- `docs/prototype.html` — self-contained clickable bio-adaptive HTML prototype (`ux-designer` → human visual review & `frontend-implementer`, generated and audited via `bio_design_gate.py`)
+- `docs/prototype.html` — self-contained clickable HTML prototype with direction and state toggles (`ux-designer` → human visual review & `frontend-implementer`, generated and audited via `bio_design_gate.py`)
 
 ## Rules that apply to all of them
 

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Iterator
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(SCRIPT_DIR)
@@ -20,10 +21,18 @@ CATALOG_LINE_RE = re.compile(
     r"^-\s+\*\*(?P<name>[^*]+)\*\*\s+\(`(?P<slug>[^`]+)`\)\s+—\s+(?P<summary>.+?)\s+→"
 )
 
-BIO_INK_REPLACEMENT = "#1C1917"
-BIO_CANVAS_REPLACEMENT = "#FAF8F5"
-MAX_COMFORT_CONTRAST = 19.5
 MIN_AA_CONTRAST = 4.5
+
+# The roles `init` leaves empty, named as in design-intelligence's token file.
+COLOUR_ROLES = (
+    "bg", "surface", "border", "border-input", "text", "text-muted",
+    "accent", "on-accent", "danger", "success",
+)
+# A colour key with no value: nothing, empty quotes, or only a comment. A comment
+# has a space after "#", which a hex value never has.
+UNFILLED_COLOUR_RE = re.compile(
+    r"""^[ \t]+([A-Za-z0-9_.-]+):[ \t]*(?:""|'')?[ \t]*(?:#[ \t].*)?$"""
+)
 
 
 def parse_hex(value: str) -> tuple[int, int, int]:
@@ -114,21 +123,41 @@ def split_frontmatter(text: str) -> tuple[str, str]:
     return m.group(1), m.group(2)
 
 
+def colour_block_lines(frontmatter: str) -> Iterator[str]:
+    """Yield the lines nested under the `colors:` key."""
+    in_colors = False
+    for line in frontmatter.splitlines():
+        if re.match(r"^colors:\s*$", line):
+            in_colors = True
+        elif line and not line.startswith((" ", "\t")):
+            in_colors = False
+        elif in_colors:
+            yield line
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def unfilled_colour_roles(text: str) -> list[str]:
+    fm, _ = split_frontmatter(text)
+    lines = [line for line in colour_block_lines(fm) if line.strip() and not line.lstrip().startswith("#")]
+    roles: list[str] = []
+    for line, following in zip(lines, lines[1:] + [""]):
+        m = UNFILLED_COLOUR_RE.match(line)
+        # A key with deeper-indented lines under it groups colours; it needs no value.
+        if m and _indent(following) <= _indent(line):
+            roles.append(m.group(1))
+    return roles
+
+
 def extract_tokens_from_text(text: str) -> dict[str, str]:
     fm, body = split_frontmatter(text)
     tokens: dict[str, str] = {}
-    in_colors = False
-    for line in fm.splitlines():
-        if re.match(r"^colors:\s*$", line):
-            in_colors = True
-            continue
-        if in_colors:
-            if line and not line.startswith((" ", "\t")):
-                in_colors = False
-                continue
-            m = re.match(r'^\s+([A-Za-z0-9_.-]+):\s*["\']?(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})(?![0-9a-fA-F])["\']?', line)
-            if m:
-                tokens[m.group(1)] = m.group(2)
+    for line in colour_block_lines(fm):
+        m = re.match(r'^\s+([A-Za-z0-9_.-]+):\s*["\']?(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})(?![0-9a-fA-F])["\']?', line)
+        if m:
+            tokens[m.group(1)] = m.group(2)
 
     if not tokens:
         for idx, match in enumerate(HEX_RE.finditer(body)):
@@ -139,15 +168,6 @@ def extract_tokens_from_text(text: str) -> dict[str, str]:
 def extract_tokens_from_file(path: str) -> dict[str, str]:
     with open(path, encoding="utf-8") as fh:
         return extract_tokens_from_text(fh.read())
-
-
-def sanitize_hex_for_clean_room(hex_val: str, role: str) -> str:
-    norm = hex_val.strip().lower()
-    if norm in ("#000", "#000000") and any(k in role for k in ("ink", "text", "fg")):
-        return BIO_INK_REPLACEMENT
-    if norm in ("#fff", "#ffffff") and any(k in role for k in ("canvas", "bg", "background", "surface")):
-        return BIO_CANVAS_REPLACEMENT
-    return hex_val
 
 
 def cmd_list(args: argparse.Namespace) -> int:
@@ -233,17 +253,12 @@ def cmd_init(args: argparse.Namespace) -> int:
     with open(entry["path"], encoding="utf-8") as fh:
         ref_text = fh.read()
 
-    ref_tokens = extract_tokens_from_text(ref_text)
-    clean_tokens = {k: sanitize_hex_for_clean_room(v, k.lower()) for k, v in ref_tokens.items()}
     project_name = args.project_name or "Project Design System"
-    archetype = args.archetype or "shibui-organic"
 
     _, ref_body = split_frontmatter(ref_text)
     headings = [line.strip() for line in ref_body.splitlines() if line.startswith("## ")]
 
-    color_lines = "\n".join(f'  {k}: "{v}"' for k, v in clean_tokens.items()) or (
-        f'  primary: "#0D9488"\n  ink: "{BIO_INK_REPLACEMENT}"\n  canvas: "{BIO_CANVAS_REPLACEMENT}"'
-    )
+    color_lines = "".join(f'  {role}: ""\n' for role in COLOUR_ROLES)
     section_outline = "\n".join(f"{h}\n\n_Adapt structurally for {project_name}._\n" for h in headings[:8])
     if not section_outline:
         section_outline = (
@@ -254,22 +269,22 @@ def cmd_init(args: argparse.Namespace) -> int:
     out_content = (
         "---\n"
         f"name: {project_name}\n"
-        f"archetype: {archetype}\n"
         f"structural_reference: {entry['slug']}\n"
         "colors:\n"
-        f"{color_lines}\n"
+        "  # Fill each role from the subject, matching docs/tokens.json.\n"
+        "  # `audit` fails while one is empty; delete a role you do not use.\n"
+        f"{color_lines}"
         "---\n\n"
         f"# {project_name} — DESIGN.md\n\n"
-        "> **Clean-Room & Bio-Adaptive Notice:** Structurally inspired by "
-        f"`{entry['slug']}` via `awesome-design-md`, adapted cleanly for `{project_name}` "
-        f"under the `{archetype}` archetype. Do NOT copy proprietary logos, icons, licensed fonts, "
-        "or verbatim copy. Anti-halation enforced (`4.5:1 <= contrast <= 19.5:1`; verify with "
-        "`contrast.py` and `bio_design_gate.py`).\n\n"
-        "## Art Direction & Bio-Adaptive Rules\n\n"
-        f"- **Archetype:** `{archetype}`\n"
-        "- **Composition:** Swiss asymmetric focal anchor (`7:5` or `8:4`), `>= 70%` border-deletion (*Ma*).\n"
-        "- **Photobiology:** Avoid pure `#000000` on `#ffffff` (`21:1` halation); keep body text `4.5:1–19.5:1`.\n"
-        "- **Open Assets:** Use open icons (Lucide / Phosphor) and open fonts (Inter / Geist / IBM Plex).\n\n"
+        "> **Clean-room notice:** Structurally inspired by "
+        f"`{entry['slug']}` via `awesome-design-md` for `{project_name}`. Do NOT copy proprietary "
+        "logos, icons, licensed fonts, verbatim copy, or signature brand values. Use open icons "
+        "(Lucide / Phosphor) and open fonts (Inter / Geist / IBM Plex).\n\n"
+        "## Point of view\n\n"
+        "_Designer: one sentence tied to the subject and the audience. Type, colour and layout "
+        "follow from it._\n\n"
+        "## Floors\n\n"
+        "Every design meets the floors in the `design-intelligence` skill, whatever its direction.\n\n"
         f"{section_outline}"
     )
 
@@ -277,14 +292,18 @@ def cmd_init(args: argparse.Namespace) -> int:
     os.makedirs(out_dir, exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(out_content)
-    print(f"Created clean-room DESIGN.md at {args.out} (reference: {entry['slug']}, archetype: {archetype})")
+    print(f"Created clean-room DESIGN.md at {args.out} (reference: {entry['slug']})")
     return 0
 
 
 def audit_design_md(path: str) -> dict[str, object]:
-    tokens = extract_tokens_from_file(path)
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    tokens = extract_tokens_from_text(text)
     errors: list[str] = []
-    warnings: list[str] = []
+    unfilled = unfilled_colour_roles(text)
+    if unfilled:
+        errors.append(f"Colours not filled in: {', '.join(unfilled)}")
     checks: list[dict[str, object]] = []
 
     fg_keys = [k for k in tokens if any(t in k.lower() for t in ("ink", "text", "fg", "body"))]
@@ -294,27 +313,17 @@ def audit_design_md(path: str) -> dict[str, object]:
         for bk in bg_keys:
             r = contrast_ratio(tokens[fk], tokens[bk])
             checks.append({"fg": fk, "bg": bk, "fg_hex": tokens[fk], "bg_hex": tokens[bk], "ratio": round(r, 2)})
-            if r > MAX_COMFORT_CONTRAST:
+            if r < MIN_AA_CONTRAST and fk.lower() in ("ink", "text"):
                 errors.append(
-                    f"Halation risk: {fk} ({tokens[fk]}) on {bk} ({tokens[bk]}) is {r:.2f}:1 (> {MAX_COMFORT_CONTRAST}:1)"
-                )
-            elif r < MIN_AA_CONTRAST and ("ink" == fk.lower() or "text" == fk.lower()):
-                warnings.append(
                     f"Low WCAG AA contrast: {fk} ({tokens[fk]}) on {bk} ({tokens[bk]}) is {r:.2f}:1 (< {MIN_AA_CONTRAST}:1)"
                 )
-
-    hex_vals = {v.lower() for v in tokens.values()}
-    if ("#000000" in hex_vals or "#000" in hex_vals) and ("#ffffff" in hex_vals or "#fff" in hex_vals):
-        if not any("halation" in e.lower() for e in errors):
-            warnings.append("Halation risk: contains both pure #000000 and pure #ffffff")
 
     return {
         "file": path,
         "token_count": len(tokens),
         "checks": checks,
         "errors": errors,
-        "warnings": warnings,
-        "passed": len(errors) == 0 and len(warnings) == 0,
+        "passed": not errors,
     }
 
 
@@ -340,10 +349,8 @@ def cmd_audit(args: argparse.Namespace) -> int:
         print(f"Audited {args.path}: {report['token_count']} color tokens")
         for err in report["errors"]:
             print(f"  [ERROR] {err}")
-        for warn in report["warnings"]:
-            print(f"  [WARN]  {warn}")
         if report["passed"]:
-            print("  [PASS]  No halation or primary contrast issues detected.")
+            print("  [PASS]  No primary text contrast failures.")
     return 0 if report["passed"] else 1
 
 
@@ -371,14 +378,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("brand", help="Reference brand slug or name")
     p_init.add_argument("--out", default="docs/DESIGN.md", help="Output path (default: docs/DESIGN.md)")
     p_init.add_argument("--project-name", default="", help="Target project name")
-    p_init.add_argument("--archetype", default="shibui-organic", help="Bio-design archetype")
     p_init.set_defaults(func=cmd_init)
 
     p_ext = sub.add_parser("extract-tokens", help="Extract hex color tokens from a DESIGN.md")
     p_ext.add_argument("path", help="Path to DESIGN.md")
     p_ext.set_defaults(func=cmd_extract_tokens)
 
-    p_audit = sub.add_parser("audit", help="Audit a DESIGN.md for halation and WCAG AA contrast")
+    p_audit = sub.add_parser("audit", help="Audit a DESIGN.md for WCAG AA text contrast")
     p_audit.add_argument("path", help="Path to DESIGN.md")
     p_audit.add_argument("--json", action="store_true", help="Output JSON")
     p_audit.set_defaults(func=cmd_audit)

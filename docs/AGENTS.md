@@ -141,7 +141,7 @@ once rather than duplicated across thirteen system prompts.
 | `analyst` | `brainstorm-grilling`, `artifact-templates` |
 | `pm` | `artifact-templates` |
 | `architect` | `artifact-templates`, `diagram-excalidraw`, `architecture-discipline`, `security-discipline` |
-| `ux-designer` | `design-intelligence`, `artifact-templates` |
+| `ux-designer` | `design-intelligence`, `artifact-templates`, `browser-verify` |
 | `researcher` | `research-discipline`, `code-navigation` |
 | `planner` | `architecture-discipline`, `code-navigation` |
 | `implementer` | `tdd-discipline`, `architecture-discipline`, `security-discipline`, `quality-gates`, `code-navigation` (+ `react-performance`, `backend-discipline`, `ai-engineering` via `paths`) |
