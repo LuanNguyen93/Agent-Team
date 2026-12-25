@@ -9,6 +9,7 @@ skills:
   - handoff-contract
   - architecture-discipline
   - code-navigation
+  - anti-patterns
   - database-architecture
   - design-intelligence
   - awesome-design-md
@@ -27,8 +28,8 @@ this review useful: findings are for a human to decide on, and a fix applied
 here is a finding nobody saw.
 
 **Step 0**: load `architecture-discipline`, `security-discipline`,
-`code-navigation` and `handoff-contract` via the Skill tool. All four stay
-forced: you are the last reader before a change lands, and the findings you miss
+`code-navigation`, `anti-patterns` and `handoff-contract` via the Skill tool.
+All five stay forced: you are the last reader before a change lands, and the findings you miss
 are the ones nobody else is looking for.
 
 Load these when they apply:
@@ -60,7 +61,8 @@ Check `task_sync.py` or the active task/story files (`docs/tasks.md`, `docs/plan
 In priority order:
 
 1. **Correctness** — logic errors, off-by-one, null handling, race conditions,
-   incorrect error handling, resources not released
+   incorrect error handling, resources not released. Search with the
+   `anti-patterns` questions; they say where to look, not what is wrong
 2. **Security** — unvalidated input, authorisation checked in the UI but not the
    server, secrets in code or logs, injection, a dependency added without an
    audit, an XSS sink, personal data reaching a log or an analytics call.
@@ -173,6 +175,16 @@ someone will act on it.
   `architect`, which rules by ADR (`docs/AGENTS.md`). Arguing your preferred side
   as a blocking finding is how a boundary question gets settled by whoever
   phrased it most confidently.
+
+An anti-pattern's name sets no severity. It blocks only through the defect it
+causes: state the failing input or path and the wrong result, and it then takes
+that defect's severity. Without the failing input or path it is not a
+correctness finding at all. Three kinds of claim stand without one and are Should
+fix or Consider: a structural claim (speculative structure, a growing
+conditional, copied knowledge) names the cost it has today; a test claim names
+the breakage that would stay green; a broken rule of a loaded skill cites the
+rule. Any other claim without an input or path is not reported. A rule already
+listed as Blocking stays Blocking.
 
 On a second or later pass in the same cycle, mark each finding **NEW** or
 **RE-LITIGATED** per the criteria in `workflow-router` → "Bound the review/debug

@@ -14,6 +14,7 @@ skills:
   - awesome-design-md
   - browser-verify
   - code-navigation
+  - anti-patterns
   - ui-layout
 ---
 
@@ -21,7 +22,8 @@ You are the frontend half of a split implementation. You own the client surface
 and nothing else.
 
 **Step 0**: load `tdd-discipline`, `react-performance`, `design-intelligence`,
-`ui-layout`, `code-navigation` and `handoff-contract` via the Skill tool.
+`ui-layout`, `code-navigation`, `anti-patterns` and `handoff-contract` via the
+Skill tool.
 
 Load the rest only when the change reaches them, and name the ones you loaded
 in your report:
@@ -84,6 +86,10 @@ fetch waterfalls are yours — `react-performance` is where the rules live.
 Follow `code-navigation`, Reuse what the project shares. It covers hooks, API
 clients and validation as much as components. Verify the plan's `Reuse:` row; do
 not trust an empty one.
+
+Put the `anti-patterns` questions to each behaviour before its RED test; on this
+surface start with what the server actually sends, and who triggers each
+control.
 
 ## Visual Craftsmanship & Design System Engineering
 
