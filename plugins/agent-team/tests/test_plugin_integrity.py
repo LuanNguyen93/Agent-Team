@@ -482,6 +482,34 @@ class PluginIntegrity(unittest.TestCase):
         readme = self._read("..", "..", "README.md")
         self.assertIn("`planner`, `reviewer`, `researcher` and `router` have Edit and Write removed", readme)
 
+    def test_readme_lists_every_skill_one_per_line_in_order(self):
+        """Every pull request that adds a skill edits this list: one line each,
+        in a fixed order and with no total, so two of them do not collide."""
+        skills_dir = os.path.join(ROOT, "skills")
+        found = sorted(d for d in os.listdir(skills_dir)
+                       if os.path.isfile(os.path.join(skills_dir, d, "SKILL.md")))
+        readme = frontmatter(os.path.join(ROOT, "..", "..", "README.md"))[1]
+        self.assertTrue("\n## Skills\n" in readme, "README has no '## Skills' heading")
+        section = readme.split("\n## Skills\n", 1)[1].split("\n## ", 1)[0]
+        bullets = [line for line in section.splitlines() if line.startswith("- ")]
+        rows = [re.fullmatch(r"- `([a-z0-9-]+)`( \(activates on matching paths\))?", line)
+                for line in bullets]
+        self.assertNotIn(None, rows, bullets)
+        # Equal to the sorted directory list: complete, no extras, in order.
+        self.assertEqual([row.group(1) for row in rows], found)
+        by_path = [s for s in found if re.search(
+            r"^paths:", frontmatter(os.path.join(skills_dir, s, "SKILL.md"))[0], re.M)]
+        self.assertEqual([row.group(1) for row in rows if row.group(2)], by_path)
+
+    def test_readme_headings_carry_no_count(self):
+        words = ("two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+                 "thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+                 "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred")
+        readme = frontmatter(os.path.join(ROOT, "..", "..", "README.md"))[1]
+        headings = re.findall(r"^#{1,6} .*$", readme, re.M)
+        counted = [h for h in headings if re.search(r"\d|\b(?:%s)\b" % words, h, re.I)]
+        self.assertEqual(counted, [])
+
     def test_session_routing_message_names_the_exceptions_and_stays_small(self):
         """Injected into every session, so its size is paid on every request."""
         msg = self._routing_message()

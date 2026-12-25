@@ -64,6 +64,18 @@ cross-check locally before shipping a binary.
   survives intact and character 1,537 is silently lost.
 - Skills use progressive disclosure: a short `SKILL.md`, detail in `references/`.
 
+## Versioning and pull requests
+
+A change that touches `plugins/agent-team/` (tests aside) adds one file,
+`changes/<slug>.md` (format: `changes/README.md`). Do not edit the version in
+`plugin.json` in a pull request: `tools/release.sh` bumps it once on `main`,
+through `.github/workflows/release-plugin.yml`. A branch either adds a fragment
+or changes the version, never both. If the workflow fails, run
+`tools/release.sh` by hand and land the result.
+
+Independent PRs are squash-merged; stacked PRs are merged with merge commits.
+Update an open branch with a merge commit, never a force-push. See ADR-0014.
+
 ## Model Allocation & System One Discipline
 
 Match model tier to cognitive demand to maximize speed and minimize token cost:

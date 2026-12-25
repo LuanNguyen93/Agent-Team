@@ -100,11 +100,22 @@ console.log(orphans.join("\n"));
 t="no skill ships without something referencing it"
 [ -z "$ORPHANS" ] && ok "$t" || nope "$t" "orphaned: $ORPHANS"
 
-# --- 3. plugin content changed since the last version bump must re-bump -----
+# --- 3. plugin content changed since the last version bump must be released ---
 #
 # This is the one that would have caught the original bug. An installer keys off
 # the version; content that ships under an already-installed version is content
-# nobody receives.
+# nobody receives. A pull request does not edit the version itself (every open
+# one would conflict on that line): it adds a fragment in changes/, and
+# tools/release.sh turns the fragments into one bump on main.
+
+# The files under plugins/agent-team that an installer ships, from a name list.
+shipped() { grep -v '.claude-plugin/plugin.json' | grep -v '/tests/'; }
+fragments() { grep -E '^changes/[^/.][^/]*\.md$' | grep -vx 'changes/README.md'; }
+version_at() { # commit: the plugin version there, or nothing
+  git -C "$REPO_ROOT" show "$1:plugins/agent-team/.claude-plugin/plugin.json" 2>/dev/null \
+    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).version)}catch(e){console.log("")}})'
+}
+
 if ! command -v git >/dev/null 2>&1 || ! git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
   echo "  skip  version-bump check (not a git repo)"
 else
@@ -116,34 +127,63 @@ else
   if [ -z "$LAST_MANIFEST_COMMIT" ]; then
     echo "  skip  version-bump check (manifest not committed yet)"
   else
-    VERSION_THEN="$(git -C "$REPO_ROOT" show "$LAST_MANIFEST_COMMIT:plugins/agent-team/.claude-plugin/plugin.json" 2>/dev/null \
-      | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).version)}catch(e){console.log("")}})')"
+    VERSION_THEN="$(version_at "$LAST_MANIFEST_COMMIT")"
 
-    # Plugin content committed after that point, ignoring the manifest itself
-    # and the things an installer does not ship.
+    # Plugin content committed after that point, and uncommitted plugin content,
+    # which is about to be in the same boat.
     CHANGED="$(git -C "$REPO_ROOT" diff --name-only "$LAST_MANIFEST_COMMIT" HEAD -- \
-      plugins/agent-team 2>/dev/null \
-      | grep -v '.claude-plugin/plugin.json' \
-      | grep -v '/tests/' \
-      | head -20)"
-
-    # Uncommitted plugin content counts too - it is about to be in the same boat.
+      plugins/agent-team 2>/dev/null | shipped | head -20)"
     UNCOMMITTED="$(git -C "$REPO_ROOT" status --porcelain -- plugins/agent-team 2>/dev/null \
-      | sed 's/^...//' \
-      | grep -v '.claude-plugin/plugin.json' \
-      | grep -v '/tests/' \
-      | head -20)"
+      | sed 's/^...//' | shipped | head -20)"
 
-    t="plugin content changed since the last bump implies a new version"
-    if [ -z "$CHANGED" ] && [ -z "$UNCOMMITTED" ]; then
-      ok "$t (no content change since $VERSION_THEN)"
+    # What this branch itself adds is measured from where it left origin/main.
+    # Without that base only the working tree can be attributed to it.
+    BASE="$(git -C "$REPO_ROOT" merge-base origin/main HEAD 2>/dev/null)"
+    SINCE="${BASE:-HEAD}"
+    UNCHECKED=""
+    [ -n "$BASE" ] || UNCHECKED=" (no origin/main: base not checked)"
+    branch_files() { # path, extra diff options...
+      local path="$1"; shift
+      { git -C "$REPO_ROOT" -c core.quotePath=false diff --name-only --no-renames "$@" "$SINCE" -- "$path"
+        git -C "$REPO_ROOT" -c core.quotePath=false ls-files --others --exclude-standard -- "$path"
+      } 2>/dev/null
+    }
+    ADDED="$(branch_files changes --diff-filter=A | fragments)"
+    OWN="$(branch_files plugins/agent-team | shipped)"
+    VERSION_BASE="$(version_at "$SINCE")"
+
+    PENDING="$(cd "$REPO_ROOT" && ls changes/*.md 2>/dev/null | fragments)"
+    INVALID=""
+    if [ -n "$PENDING" ]; then
+      # The release script owns the format, so the two cannot disagree.
+      if [ -f "$REPO_ROOT/tools/release.sh" ]; then
+        REPORT="$(bash "$REPO_ROOT/tools/release.sh" --repo "$REPO_ROOT" --dry-run 2>&1)" || INVALID="$REPORT"
+      else
+        INVALID="tools/release.sh is absent, so the fragments in changes/ cannot be checked"
+      fi
+      echo "  info  $(printf '%s\n' "$PENDING" | wc -l | tr -d ' ') unreleased change(s)"
+    fi
+
+    t="plugin content changed since the last bump is released or has a change fragment"
+    if [ -n "$INVALID" ]; then
+      nope "$t" "$INVALID"
+    elif [ -n "$ADDED" ] && [ -n "$VERSION_BASE" ] && [ "$VERSION_NOW" != "$VERSION_BASE" ]; then
+      nope "$t" "the version changed ($VERSION_BASE -> $VERSION_NOW) and a fragment was added: pick one$UNCHECKED
+$(printf '%s\n' "$ADDED" | sed 's/^/       /')"
+    elif [ -z "$CHANGED" ] && [ -z "$UNCOMMITTED" ]; then
+      ok "$t (no content change since $VERSION_THEN)$UNCHECKED"
     elif [ "$VERSION_NOW" != "$VERSION_THEN" ]; then
-      ok "$t ($VERSION_THEN -> $VERSION_NOW)"
+      ok "$t ($VERSION_THEN -> $VERSION_NOW)$UNCHECKED"
+    elif [ -n "$ADDED" ] || { [ -z "$BASE" ] && [ -n "$PENDING" ]; }; then
+      ok "$t (fragment present)$UNCHECKED"
+    elif [ -z "$OWN" ] && [ -n "$PENDING" ]; then
+      # Between a merge and its release, main carries content and fragment both.
+      ok "$t (nothing new here; the base's fragments await release)"
     else
-      nope "$t" "version is still $VERSION_NOW but this changed since the bump:
+      nope "$t" "version is still $VERSION_NOW but this changed since the bump$UNCHECKED:
 $(printf '%s\n%s' "$CHANGED" "$UNCOMMITTED" | sed '/^$/d' | sed 's/^/       /')
-     An installer keys off the version. Content shipped under an already
-     installed version never reaches anyone."
+     An installer keys off the version. Add changes/<slug>.md describing the
+     change (format: changes/README.md); do not edit the version."
     fi
   fi
 fi

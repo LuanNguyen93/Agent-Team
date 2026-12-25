@@ -158,12 +158,20 @@ The failure is quieter than it first looks, and the shape of it matters:
 
 The check that catches it is `scripts/tests/plugin-shipping.test.sh`: if plugin
 content changed since the commit that last touched `plugin.json`, the version
-must differ. It also asserts that frontmatter `skills:` and the Step 0 load list
+must differ or the branch must add a change fragment. It also asserts that frontmatter `skills:` and the Step 0 load list
 name the same set, because section 2 means doctrine can arrive by either path
 and a disagreement between them is invisible at runtime.
 
-Two habits follow: bump the version in the same commit that adds a skill or an
-agent, and confirm what is actually installed rather than what is in the tree —
+Two habits follow. First, a change adds `changes/<slug>.md` (format in
+`changes/README.md`) and leaves `plugin.json` alone. The version is bumped once,
+when the change lands on `main`, by `tools/release.sh` through
+`.github/workflows/release-plugin.yml`. A branch either adds a fragment or
+changes the version, never both. A bump in every branch made every pair of open
+pull requests edit the same line, and two branches that picked the same number
+merged without a conflict (ADR-0014). Until the release has run, `main` holds
+content that no installation receives.
+
+Second, confirm what is actually installed rather than what is in the tree —
 
 ```bash
 ls ~/.claude/plugins/cache/agent-team/agent-team/*/skills

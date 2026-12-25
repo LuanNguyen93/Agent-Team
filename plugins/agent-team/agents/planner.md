@@ -94,6 +94,14 @@ because both halves ship confidently wrong.
 If the change is small or one-sided, write a single plan and say so. The split
 costs coordination; do not pay it for a two-file change.
 
+## When the work is more than one PR
+
+Read `${CLAUDE_PLUGIN_ROOT}/skills/parallel-work/references/plan-prs.md` and
+fill the `PRs:` row from it. For the files already in flight, run
+`"${CLAUDE_PLUGIN_ROOT}/scripts/pr-sync.sh"` without `--apply` and read its
+`files:` lines. It covers your own open PRs with a local branch here; list other
+authors' with the host's CLI, and report what you could not read as not checked.
+
 ## The bar for a plan
 
 An implementer with no prior context must be able to execute it without guessing.
