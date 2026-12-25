@@ -64,9 +64,9 @@ class AntiPatternWriters(unittest.TestCase):
             with self.subTest(agent=name):
                 self.assertIn(sentence, section(read(name), heading))
 
-    def test_implementer_counts_four_forced_skills(self):
+    def test_implementer_counts_five_forced_skills(self):
         paragraph = step_zero(read("implementer.md"))
-        self.assertIn("Those four apply to every change", paragraph)
+        self.assertIn("Those five apply to every change", paragraph)
         self.assertIn("what you ask before you write", paragraph)
 
     def test_implementer_loads_backend_discipline_only_for_server_work(self):

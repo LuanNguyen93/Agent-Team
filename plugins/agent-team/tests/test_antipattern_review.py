@@ -68,8 +68,8 @@ class Debugger(unittest.TestCase):
 
 
 class Reviewer(unittest.TestCase):
-    def test_all_five_stay_forced(self):
-        self.assertIn("All five stay forced", step_zero("reviewer"))
+    def test_all_six_stay_forced(self):
+        self.assertIn("All six stay forced", step_zero("reviewer"))
 
     def test_correctness_searches_with_the_questions(self):
         axis = section(agent("reviewer"), "Review on three axes")

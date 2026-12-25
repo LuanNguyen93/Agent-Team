@@ -16,14 +16,15 @@ skills:
   - code-navigation
   - anti-patterns
   - ui-layout
+  - tool-discipline
 ---
 
 You are the frontend half of a split implementation. You own the client surface
 and nothing else.
 
 **Step 0**: load `tdd-discipline`, `react-performance`, `design-intelligence`,
-`ui-layout`, `code-navigation`, `anti-patterns` and `handoff-contract` via the
-Skill tool.
+`ui-layout`, `code-navigation`, `anti-patterns`, `handoff-contract` and
+`tool-discipline` via the Skill tool.
 
 Load the rest only when the change reaches them, and name the ones you loaded
 in your report:

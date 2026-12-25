@@ -152,7 +152,7 @@ once rather than duplicated across thirteen system prompts.
 | `debugger` | `debug-rca`, `tdd-discipline`, `code-navigation`, `anti-patterns` |
 
 Every agent additionally carries `handoff-contract` and `context-discipline` —
-see below.
+see below. Every agent except `router` also carries `tool-discipline`.
 
 Each agent declares its skills in frontmatter **and** loads them via the Skill
 tool in its body. See `HARNESS-NOTES.md` §2 for why both are required.
